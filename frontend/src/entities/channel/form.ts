@@ -1,0 +1,117 @@
+import { ApiError } from "../../shared/api/client";
+import type { CreateMessengerInput } from "./api";
+
+export const MAX_PAGE_ID_LENGTH = 128;
+export const MIN_SECRET_LENGTH = 8;
+export const MAX_SECRET_LENGTH = 1024;
+
+const PAGE_ID_RE = /^[A-Za-z0-9._-]+$/;
+const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F-\u009F]/;
+
+export type SecretField = "page_access_token" | "app_secret" | "verify_token";
+export type MessengerField = "page_id" | SecretField;
+
+export type RotateMessengerInput = {
+  page_access_token?: string;
+  app_secret?: string;
+  verify_token?: string;
+};
+
+export type ValidationResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; message: string; fields: Partial<Record<MessengerField, string>> };
+
+const SECRET_FIELDS: readonly { key: SecretField; label: string }[] = [
+  { key: "page_access_token", label: "Page Access Token" },
+  { key: "app_secret", label: "App Secret" },
+  { key: "verify_token", label: "Verify Token" },
+];
+
+function validatePageId(raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return "Nhập Page ID Facebook.";
+  if (value.length > MAX_PAGE_ID_LENGTH) return `Page ID tối đa ${MAX_PAGE_ID_LENGTH} ký tự.`;
+  if (!PAGE_ID_RE.test(value)) return "Page ID chỉ gồm chữ, số và ký tự . _ - (không khoảng trắng).";
+  return null;
+}
+
+function validateSecret(raw: string, label: string): string | null {
+  const value = raw.trim();
+  if (!value) return `Nhập ${label}.`;
+  if (CONTROL_CHAR_RE.test(value)) return `${label} chứa ký tự điều khiển không hợp lệ.`;
+  if (value.length < MIN_SECRET_LENGTH) return `${label} phải có ít nhất ${MIN_SECRET_LENGTH} ký tự.`;
+  if (value.length > MAX_SECRET_LENGTH) return `${label} tối đa ${MAX_SECRET_LENGTH} ký tự.`;
+  return null;
+}
+
+/** Kiểm tra form kết nối Facebook Messenger mới trước khi gửi lên server. */
+export function validateMessengerCreate(input: CreateMessengerInput): ValidationResult<CreateMessengerInput> {
+  const fields: Partial<Record<MessengerField, string>> = {};
+  const pageIdErr = validatePageId(input.page_id);
+  if (pageIdErr) fields.page_id = pageIdErr;
+
+  for (const { key, label } of SECRET_FIELDS) {
+    const err = validateSecret(input[key], label);
+    if (err) fields[key] = err;
+  }
+
+  const first = Object.values(fields)[0];
+  if (first) return { ok: false, message: first, fields };
+
+  return {
+    ok: true,
+    data: {
+      page_id: input.page_id.trim(),
+      page_access_token: input.page_access_token.trim(),
+      app_secret: input.app_secret.trim(),
+      verify_token: input.verify_token.trim(),
+    },
+  };
+}
+
+/** Kiểm tra form xoay vòng token/secret: ít nhất 1 trường được nhập và đạt độ dài tối thiểu. */
+export function validateMessengerRotate(input: RotateMessengerInput): ValidationResult<RotateMessengerInput> {
+  const fields: Partial<Record<MessengerField, string>> = {};
+  const data: RotateMessengerInput = {};
+
+  for (const { key, label } of SECRET_FIELDS) {
+    const raw = input[key];
+    if (raw === undefined || raw === "") continue;
+    const err = validateSecret(raw, label);
+    if (err) fields[key] = err;
+    else data[key] = raw.trim();
+  }
+
+  const first = Object.values(fields)[0];
+  if (first) return { ok: false, message: first, fields };
+
+  if (Object.keys(data).length === 0) {
+    return {
+      ok: false,
+      message: "Nhập ít nhất một trường token hoặc secret mới để cập nhật.",
+      fields: {},
+    };
+  }
+
+  return { ok: true, data };
+}
+
+const CHANNEL_API_ERRORS: Record<string, string> = {
+  channel_exists: "Facebook Page này đã được kết nối và đang hoạt động.",
+  credentials_key_missing:
+    "Máy chủ chưa cấu hình khóa mã hóa kênh (CHANNEL_CREDENTIALS_KEY). Liên hệ kỹ thuật để thiết lập.",
+  invalid_request: "Thông tin kết nối chưa hợp lệ. Kiểm tra lại Page ID và các token/secret (tối thiểu 8 ký tự).",
+  not_found: "Không tìm thấy kết nối kênh này.",
+  forbidden: "Chỉ chủ shop hoặc quản trị viên mới quản lý được kết nối kênh.",
+};
+
+/** Map mã lỗi API `/api/v1/channels` sang thông báo tiếng Việt dễ hiểu. */
+export function channelApiErrorMessage(code: string): string {
+  return CHANNEL_API_ERRORS[code] ?? "Không thực hiện được thao tác với kênh. Vui lòng thử lại.";
+}
+
+/** Chuyển lỗi từ TanStack Query mutation thành câu thông báo tiếng Việt an toàn. */
+export function formatChannelError(error: unknown): string {
+  if (error instanceof ApiError) return channelApiErrorMessage(error.code);
+  return "Không kết nối được máy chủ. Vui lòng thử lại.";
+}
