@@ -1,6 +1,6 @@
 # Thiết kế: quy trình đặt hàng theo từng shop và inbox hợp nhất nhiều kênh
 
-- Trạng thái: **O2–O5 đã implement** (cấu hình quy trình + phát hành, phiếu đặt hàng, template v4, eval; màn hình đơn chờ xác nhận, xác nhận/sửa/hủy, hết hạn, xóa dữ liệu cá nhân; link trang sản phẩm; O5 adapter Facebook Messenger hai chiều + `ChannelCapabilities` trong `SendGate` và inbox hợp nhất, Zalo OA làm sau); O6 là thiết kế. Quyết định chính: [ADR-0035](../adr/0035-order-flow-and-order-requests.md), [ADR-0036](../adr/0036-unified-multichannel-inbox.md).
+- Trạng thái: **O2–O5 đã implement** (cấu hình quy trình + phát hành, phiếu đặt hàng, template v4, eval; màn hình đơn chờ xác nhận, xác nhận/sửa/hủy, hết hạn, xóa dữ liệu cá nhân; link trang sản phẩm; O5 adapter Facebook Messenger hai chiều + `ChannelCapabilities` trong `SendGate`, inbox hợp nhất và màn hình **"Kênh"** quản lý kết nối kênh qua `/api/v1/channels`, Zalo OA và OAuth 1-click Meta làm sau); O6 là thiết kế. Quyết định chính: [ADR-0035](../adr/0035-order-flow-and-order-requests.md), [ADR-0036](../adr/0036-unified-multichannel-inbox.md).
 - Ngày: 2026-11-24
 - Liên quan: [02-agent-from-template.md](02-agent-from-template.md) (§12 chính sách hội thoại, ticket, `SendGate`; §13 nguồn tri thức linh hoạt), [docs/evals/return-questions.md](../evals/return-questions.md).
 
@@ -181,6 +181,7 @@ Thứ tự kênh đề xuất: **Zalo OA hoặc Facebook Messenger trước** (n
 - Một mục "Đơn chờ xác nhận" gom phiếu từ mọi kênh.
 - `by_channel` của quy trình đặt hàng cho phép cùng một shop chốt đơn khác nhau theo kênh: website gửi link, Zalo để nhân viên gọi.
 - Token của từng kết nối (OA, Page) được mã hóa khi lưu, mỗi kết nối có OAuth riêng. Không bao giờ log token.
+- Đã implement màn hình **"Kênh"** trong Admin Inbox (chỉ `owner` / `admin`, quyền `channels.manage`) và các endpoint `/api/v1/channels` (`GET`, `POST /messenger`, `PATCH /{id}`) để kết nối Facebook Messenger thủ công (`Page ID`, `Page Access Token`, `App Secret`, `Verify Token`), sao chép Webhook URL, bật/tắt kết nối và xoay vòng từng phần token/secret. API và UI không bao giờ trả lại hoặc hiển thị plaintext token sau khi lưu. **OAuth 1-click Meta** sẽ bổ sung sau khi App Meta được duyệt production.
 
 ## 7. Dữ liệu và API (dự kiến)
 
@@ -202,6 +203,7 @@ Thứ tự kênh đề xuất: **Zalo OA hoặc Facebook Messenger trước** (n
 - `GET/PUT /api/v1/order-flow` (bản nháp), `POST /api/v1/order-flow/releases` (phát hành), `POST /api/v1/order-flow/releases/{n}/restore` (khôi phục).
 - `GET /api/v1/order-requests?status=ready`, `GET /api/v1/order-requests/{id}`, `POST /api/v1/order-requests/{id}/confirm`, `POST /api/v1/order-requests/{id}/cancel`, `PATCH /api/v1/order-requests/{id}`.
 - `POST /api/v1/order-flow/suggest` (trợ lý viết điền sẵn cấu hình từ FAQ/tài liệu).
+- `GET /api/v1/channels`, `POST /api/v1/channels/messenger`, `PATCH /api/v1/channels/{id}` (quản lý kết nối kênh cho `owner` / `admin`; token mã hóa Fernet, không trả plaintext).
 
 **Template v4**
 
@@ -244,7 +246,7 @@ Thứ tự kênh đề xuất: **Zalo OA hoặc Facebook Messenger trước** (n
 | O2 | `OrderFlowConfig` + phát hành, `order_requests`, template v4, tách số điện thoại, kiểm tra "đã đặt thành công", đổi nhãn eval và đo | O1 |
 | O3 | Inbox: mục "Đơn chờ xác nhận", xác nhận/sửa/hủy, ticket `source = 'order'`, xóa dữ liệu cá nhân quá hạn | O2 |
 | O4 | `catalog_items.url` + cho phép link từ catalog; `destination = product_link / marketplace_link` | O2, adapter nguồn |
-| O5 | Adapter Facebook Messenger hai chiều + `ChannelCapabilities` trong `SendGate` và inbox (đã implement); Zalo OA làm sau | O3 |
+| O5 | Adapter Facebook Messenger hai chiều + `ChannelCapabilities` trong `SendGate`, inbox hợp nhất và màn hình **"Kênh"** (`/api/v1/channels`) (đã implement; OAuth 1-click Meta làm sau khi có App duyệt; Zalo OA làm sau) | O3 |
 | O6 | Gợi ý chỉnh quy trình từ `order_confirmed`; bot đề xuất đơn, nhân viên duyệt một chạm | bước 4 (Learning), bước 5 (Autopilot) |
 
 ## 10. Rủi ro và câu hỏi mở
