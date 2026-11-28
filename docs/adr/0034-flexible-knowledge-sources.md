@@ -1,6 +1,6 @@
 # ADR-0034: Tri thức không bắt buộc đầy đủ; catalog qua adapter từng nguồn
 
-- Status: proposed (thiết kế bước 2.13–2.14, chưa implement)
+- Status: accepted (bước 2.13 đã implement; 2.14 adapter Shopee/TikTok tùy chọn — xem `docs/design/02-agent-from-template.md`)
 - Date: 2026-11-23
 
 ## Context
