@@ -4,6 +4,7 @@ import { useHandoffs } from "../entities/handoff/api";
 import type { Me } from "../features/authenticate-user/api";
 import { useLogout } from "../features/authenticate-user/api";
 import { AgentPage } from "../pages/agent/AgentPage";
+import { ChannelsPage } from "../pages/channels/ChannelsPage";
 import { InboxPage } from "../pages/inbox/InboxPage";
 import { KnowledgePage } from "../pages/knowledge/KnowledgePage";
 import { LearningPage } from "../pages/learning/LearningPage";
@@ -20,16 +21,18 @@ type View =
   | "queue"
   | "orders"
   | "agent"
+  | "channels"
   | "policy"
   | "knowledge"
   | "learning"
   | "shadow"
   | "trace";
-const VIEWS: { id: View; label: string }[] = [
+const VIEWS: { id: View; label: string; manageOnly?: boolean }[] = [
   { id: "inbox", label: "Hộp thư" },
   { id: "queue", label: "Cần xử lý" },
   { id: "orders", label: "Đơn hàng" },
   { id: "agent", label: "Agent" },
+  { id: "channels", label: "Kênh", manageOnly: true },
   { id: "policy", label: "Tin tự động" },
   { id: "knowledge", label: "Kiến thức" },
   { id: "learning", label: "Bot muốn học" },
@@ -99,7 +102,7 @@ export function AppShell({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
       <header className="topbar">
         <strong>{me.tenant.name}</strong>
         <nav aria-label="Màn hình" className="nav">
-          {VIEWS.map((v) => (
+          {VIEWS.filter((v) => !v.manageOnly || canManage).map((v) => (
             <button
               key={v.id}
               type="button"
@@ -141,6 +144,11 @@ export function AppShell({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
       {view === "agent" && (
         <main className="admin-main">
           <AgentPage canManage={canManage} />
+        </main>
+      )}
+      {view === "channels" && (
+        <main className="admin-main">
+          <ChannelsPage canManage={canManage} />
         </main>
       )}
       {view === "policy" && (

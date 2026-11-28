@@ -385,6 +385,7 @@ button:disabled {
 
 .nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -903,4 +904,85 @@ textarea {
 .char-count.limit {
   color: var(--danger);
   font-weight: 600;
+}
+
+/* --- Quản lý kết nối kênh (O5) --- */
+.admin-page button.secondary:not(.link):not([role="tab"]) {
+  background: var(--panel);
+  color: var(--text);
+  border-color: #c9d0cd;
+}
+
+.admin-page button.secondary:not(.link):not([role="tab"]):hover:not(:disabled) {
+  background: #f1f4f2;
+}
+
+.channel-card {
+  gap: 10px;
+}
+
+.channel-card-head {
+  gap: 8px;
+}
+
+.channel-created {
+  margin-left: auto;
+}
+
+.channel-meta {
+  align-items: baseline;
+}
+
+.channel-meta dd {
+  min-width: 0;
+}
+
+.webhook-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.webhook-url {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 0.85rem;
+  word-break: break-all;
+}
+
+.copy-feedback {
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.channel-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.channel-notice.warn {
+  background: #fff4db;
+  border: 1px solid #f0cf85;
+  color: #7a4f01;
+}
+
+.channel-notice.ok {
+  background: var(--accent-soft);
+  border: 1px solid #b7dec9;
+  color: var(--accent);
+}
+
+.channel-rotate {
+  margin-top: 4px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--bg);
 }
