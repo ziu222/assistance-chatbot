@@ -1,6 +1,6 @@
 # ADR-0038: Bot học từ chữ nhân viên qua ứng viên được duyệt, eval và bản phát hành tri thức
 
-- Status: proposed (thiết kế `docs/design/05-learning.md`, chưa implement)
+- Status: accepted (L1–L6 đã implement — xem `docs/design/05-learning.md`)
 - Date: 2026-11-25
 
 ## Context

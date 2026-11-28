@@ -1,6 +1,6 @@
 # ADR-0037: Đo nháp shadow bằng câu nhân viên thật; giám khảo LLM chỉ được tin sau khi hiệu chỉnh
 
-- Status: proposed (thiết kế `docs/design/04-shadow-comparison.md`, chưa implement)
+- Status: accepted (S1–S5 đã implement — xem `docs/design/04-shadow-comparison.md`)
 - Date: 2026-11-24
 
 ## Context

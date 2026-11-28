@@ -1,6 +1,6 @@
 # ADR-0039: Autopilot theo từng ý định, sau một cổng gửi bằng code, tự hạ cấp khi có dấu hiệu sai
 
-- Status: proposed (thiết kế `docs/design/06-autopilot.md`, chưa implement)
+- Status: accepted (A1–A6 + O5 Messenger đã implement — xem `docs/design/06-autopilot.md`)
 - Date: 2026-11-25
 
 ## Context
