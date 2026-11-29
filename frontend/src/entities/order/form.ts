@@ -1,4 +1,11 @@
-import type { CustomerFieldKey, CustomerPatch, OrderPatchInput } from "./api";
+import {
+  ALL_ORDER_FIELDS,
+  type ChannelOverride,
+  type CustomerFieldKey,
+  type CustomerPatch,
+  type OrderFlowConfig,
+  type OrderPatchInput,
+} from "./api";
 
 const PHONE_VN = /^0\d{9}$/;
 
@@ -65,4 +72,53 @@ export function validateOrderPatch(
   }
 
   return { ok: true, value: payload };
+}
+
+/** Validate và chuẩn hóa OrderFlowConfig trước khi phát hành release mới. */
+export function validateOrderFlowConfig(cfg: OrderFlowConfig): ValidationResult<OrderFlowConfig> {
+  const confirmText = cfg.confirm_text.trim();
+  if (!confirmText) {
+    return { ok: false, error: "Câu xác nhận sau khi đủ thông tin không được để trống." };
+  }
+  if (confirmText.length > 500) {
+    return { ok: false, error: "Câu xác nhận tối đa 500 ký tự." };
+  }
+
+  const paymentText = cfg.payment_text?.trim() || null;
+  if (paymentText && paymentText.length > 1000) {
+    return { ok: false, error: "Hướng dẫn thanh toán tối đa 1000 ký tự." };
+  }
+
+  const checkoutUrl = cfg.checkout_url?.trim() || null;
+  if (checkoutUrl && !checkoutUrl.startsWith("https://")) {
+    return { ok: false, error: "Link thanh toán website phải bắt đầu bằng https://." };
+  }
+  if (cfg.destination === "website_checkout" && !checkoutUrl) {
+    return { ok: false, error: "Chọn gửi link thanh toán website thì cần nhập link https://." };
+  }
+
+  const orderedRequired = ALL_ORDER_FIELDS.filter((f) => cfg.required_fields.includes(f));
+  const cleanedByChannel: Record<string, ChannelOverride> = {};
+  for (const [provider, ov] of Object.entries(cfg.by_channel ?? {})) {
+    const dest = ov.destination ?? null;
+    const req = ov.required_fields ? ALL_ORDER_FIELDS.filter((f) => ov.required_fields!.includes(f)) : null;
+    if (dest || (req && req.length > 0)) {
+      cleanedByChannel[provider] = {
+        destination: dest,
+        required_fields: req && req.length > 0 ? req : null,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    value: {
+      ...cfg,
+      required_fields: orderedRequired,
+      payment_text: paymentText,
+      confirm_text: confirmText,
+      checkout_url: checkoutUrl,
+      by_channel: cleanedByChannel,
+    },
+  };
 }
