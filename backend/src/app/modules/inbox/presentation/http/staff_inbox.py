@@ -20,6 +20,7 @@ from app.modules.conversation.application.staff_conversation import (
     SendStaffMessage,
 )
 from app.modules.conversation.infrastructure.unit_of_work import SqlConversationUnitOfWork
+from app.modules.customer.infrastructure.erasure import erase_customer_pii
 from app.modules.identity.domain.authorization import StaffActor, authorize
 from app.modules.identity.presentation.http.auth import Csrf, CurrentStaff
 from app.modules.inbox.infrastructure import lifecycle, queries
@@ -36,6 +37,7 @@ from app.shared.presentation.http_errors import ApiError
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/conversations")
+customers_router = APIRouter(prefix="/api/v1/customers")
 
 
 def _not_found() -> ApiError:
@@ -225,3 +227,20 @@ async def mark_read(conversation_id: UUID, request: Request, actor: CurrentStaff
         raise _not_found() from exc
     except TransientDatabaseError as exc:
         raise ApiError(503, "busy", "Please retry", {"Retry-After": "1"}) from exc
+
+
+@customers_router.post("/{customer_id}/erase-pii", dependencies=[Csrf])
+async def erase_pii(customer_id: UUID, request: Request, actor: CurrentStaff) -> dict:
+    ctx = _ctx(actor, "customer.erase_pii")
+    async with request.app.state.session_factory() as s, s.begin():
+        result = await erase_customer_pii(
+            s, tenant_id=ctx.tenant_id, customer_id=customer_id, actor_id=actor.user_id
+        )
+    if result is None:
+        raise ApiError(404, "not_found", "Customer not found")
+    return {
+        "customer_id": str(result.customer_id),
+        "conversations_closed": result.conversations_closed,
+        "messages_erased": result.messages_erased,
+        "orders_purged": result.orders_purged,
+    }
