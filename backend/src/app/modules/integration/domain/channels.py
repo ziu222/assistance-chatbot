@@ -4,9 +4,14 @@ import hashlib
 import re
 import unicodedata
 
+from app.modules.integration.domain.origin import valid_origins
+
 MAX_PAGE_ID_LENGTH = 128
 MIN_SECRET_LENGTH = 8
 MAX_SECRET_LENGTH = 1024
+MAX_ALLOWED_ORIGINS = 10
+MAX_GREETING_LENGTH = 300
+MAX_PRIVACY_URL_LENGTH = 500
 
 _PAGE_ID_RE = re.compile(r"[A-Za-z0-9._-]+")
 
@@ -56,3 +61,46 @@ def build_webhook_url(public_origin: str, provider: str) -> str | None:
         return None
     origin = public_origin.strip().rstrip("/")
     return f"{origin}/webhooks/messenger" if origin else "/webhooks/messenger"
+
+
+def normalize_allowed_origins(raw: list[str]) -> list[str]:
+    """Kiểm tra và chuẩn hóa danh sách origin được phép nhúng widget (1..10 origin hợp lệ)."""
+    if not isinstance(raw, list) or not raw:
+        raise InvalidChannelInput("allowed_origins must contain at least one origin")
+    if len(raw) > MAX_ALLOWED_ORIGINS:
+        raise InvalidChannelInput(f"allowed_origins allows at most {MAX_ALLOWED_ORIGINS} origins")
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        parsed = valid_origins([item])
+        if not parsed:
+            raise InvalidChannelInput(f"invalid origin: {item!r}")
+        origin = parsed[0]
+        if origin not in seen:
+            seen.add(origin)
+            cleaned.append(origin)
+    return cleaned
+
+
+def normalize_webchat_public_config(
+    *, greeting: str | None = None, privacy_url: str | None = None
+) -> dict[str, str]:
+    """Chuẩn hóa cấu hình công khai của widget webchat (`greeting`, `privacy_url`)."""
+    out: dict[str, str] = {}
+    if greeting is not None:
+        g = greeting.strip()
+        if len(g) > MAX_GREETING_LENGTH:
+            raise InvalidChannelInput(f"greeting must be at most {MAX_GREETING_LENGTH} characters")
+        if g:
+            out["greeting"] = g
+    if privacy_url is not None:
+        u = privacy_url.strip()
+        if len(u) > MAX_PRIVACY_URL_LENGTH:
+            raise InvalidChannelInput(
+                f"privacy_url must be at most {MAX_PRIVACY_URL_LENGTH} characters"
+            )
+        if u:
+            if not u.startswith("https://"):
+                raise InvalidChannelInput("privacy_url must start with https://")
+            out["privacy_url"] = u
+    return out
