@@ -10,6 +10,7 @@ import {
 } from "../../entities/order/api";
 import { validateOrderPatch, type OrderEditFormValues } from "../../entities/order/form";
 import { ApiError } from "../../shared/api/client";
+import { OrderFlowTab } from "./OrderFlowTab";
 
 const VND = new Intl.NumberFormat("vi-VN");
 
@@ -206,27 +207,56 @@ function Card({ o, open, onToggle }: { o: OrderRequest; open: boolean; onToggle:
   );
 }
 
-/** "Đơn chờ xác nhận" (thiết kế 03 §5.3). Màn hình thử nghiệm: đủ để kiểm tra backend. */
-export function OrdersPage() {
+/** "Đơn chờ xác nhận" & cấu hình quy trình đặt hàng (thiết kế 03 §4–§5). */
+export function OrdersPage({ canManage = false }: { canManage?: boolean }) {
+  const [tab, setTab] = useState<"requests" | "flow">("requests");
   const list = useOrderRequests();
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="admin-page">
-      <h1>Đơn chờ xác nhận</h1>
-      {list.isPending && <p className="state">Đang tải…</p>}
-      {list.isError && (
-        <p className="error" role="alert">
-          Không tải được danh sách.
-        </p>
-      )}
-      {list.data && list.data.items.length === 0 && <p className="muted">Chưa có phiếu đặt hàng nào.</p>}
-      <ul className="plain stack">
-        {list.data?.items.map((o) => (
-          <li key={o.id}>
-            <Card o={o} open={open === o.id} onToggle={() => setOpen(open === o.id ? null : o.id)} />
-          </li>
-        ))}
-      </ul>
+      <h1>Đơn hàng</h1>
+      <div role="tablist" className="tabs">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "requests"}
+          className={tab === "requests" ? "active" : ""}
+          onClick={() => setTab("requests")}
+        >
+          Đơn chờ xác nhận
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "flow"}
+          className={tab === "flow" ? "active" : ""}
+          onClick={() => setTab("flow")}
+        >
+          Quy trình đặt hàng
+        </button>
+      </div>
+      <div role="tabpanel">
+        {tab === "flow" ? (
+          <OrderFlowTab canManage={canManage} />
+        ) : (
+          <>
+            {list.isPending && <p className="state">Đang tải…</p>}
+            {list.isError && (
+              <p className="error" role="alert">
+                Không tải được danh sách.
+              </p>
+            )}
+            {list.data && list.data.items.length === 0 && <p className="muted">Chưa có phiếu đặt hàng nào.</p>}
+            <ul className="plain stack">
+              {list.data?.items.map((o) => (
+                <li key={o.id}>
+                  <Card o={o} open={open === o.id} onToggle={() => setOpen(open === o.id ? null : o.id)} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
     </div>
   );
 }
