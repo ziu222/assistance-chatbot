@@ -2,8 +2,10 @@
 
 import json
 import logging
+import secrets
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
@@ -12,10 +14,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.integration.domain.channels import (
     InvalidChannelInput,
+    normalize_allowed_origins,
     normalize_page_id,
     normalize_secret,
+    normalize_webchat_public_config,
     verify_token_hash,
 )
+from app.modules.integration.domain.origin import valid_origins
+from app.modules.integration.infrastructure.webchat.connections import PUBLIC_CONFIG_KEYS
 from app.shared.infrastructure.crypto import InvalidEncryptedPayload, decrypt_json, encrypt_json
 
 log = logging.getLogger(__name__)
@@ -40,6 +46,8 @@ class ChannelSummary:
     public_key: str | None
     has_credentials: bool
     created_at: datetime
+    allowed_origins: tuple[str, ...] = ()
+    public_config: dict[str, Any] | None = None
 
 
 def _is_unique_external_violation(exc: IntegrityError) -> bool:
@@ -50,6 +58,11 @@ def _is_unique_external_violation(exc: IntegrityError) -> bool:
 
 
 def _to_summary(row) -> ChannelSummary:
+    cfg = row.config if isinstance(getattr(row, "config", None), dict) else {}
+    origins = tuple(valid_origins(cfg.get("allowed_origins"))) if row.provider == "webchat" else ()
+    pub_cfg = (
+        {k: cfg[k] for k in PUBLIC_CONFIG_KEYS if k in cfg} if row.provider == "webchat" else None
+    )
     return ChannelSummary(
         id=row.id,
         provider=row.provider,
@@ -58,6 +71,8 @@ def _to_summary(row) -> ChannelSummary:
         public_key=row.public_key,
         has_credentials=bool(row.has_credentials),
         created_at=row.created_at,
+        allowed_origins=origins,
+        public_config=pub_cfg,
     )
 
 
@@ -65,13 +80,42 @@ async def list_channels(s: AsyncSession, tenant_id: UUID) -> list[ChannelSummary
     """Liệt kê kết nối kênh của tenant (không bao giờ trả plaintext credentials)."""
     rows = await s.execute(
         text(
-            "SELECT id, provider, external_account_id, status, public_key, "
+            "SELECT id, provider, external_account_id, status, public_key, config, "
             "(credentials_encrypted IS NOT NULL) AS has_credentials, created_at "
             "FROM channel_connections WHERE tenant_id = :t ORDER BY created_at ASC, id ASC"
         ),
         {"t": tenant_id},
     )
     return [_to_summary(r) for r in rows]
+
+
+async def create_webchat_channel(
+    s: AsyncSession,
+    *,
+    tenant_id: UUID,
+    allowed_origins: list[str],
+    greeting: str | None = None,
+    privacy_url: str | None = None,
+) -> ChannelSummary:
+    """Tạo kết nối widget webchat mới với `public_key` ngẫu nhiên và allowlist origin."""
+    origins = normalize_allowed_origins(allowed_origins)
+    pub = normalize_webchat_public_config(greeting=greeting, privacy_url=privacy_url)
+    cfg: dict[str, Any] = {"allowed_origins": origins} | pub
+    conn_id = uuid4()
+    public_key = f"wc_{secrets.token_urlsafe(18)}"
+    row = (
+        await s.execute(
+            text(
+                "INSERT INTO channel_connections "
+                "(id, tenant_id, provider, status, public_key, config) "
+                "VALUES (:id, :t, 'webchat', 'active', :pk, CAST(:cfg AS jsonb)) "
+                "RETURNING id, provider, external_account_id, status, public_key, config, "
+                "(credentials_encrypted IS NOT NULL) AS has_credentials, created_at"
+            ),
+            {"id": conn_id, "t": tenant_id, "pk": public_key, "cfg": json.dumps(cfg)},
+        )
+    ).one()
+    return _to_summary(row)
 
 
 async def create_messenger_channel(
@@ -141,11 +185,15 @@ async def update_channel(
     page_access_token: str | None = None,
     app_secret: str | None = None,
     verify_token: str | None = None,
+    allowed_origins: list[str] | None = None,
+    greeting: str | None = None,
+    privacy_url: str | None = None,
     credentials_key: str,
 ) -> ChannelSummary:
-    """Cập nhật trạng thái và/hoặc xoay vòng từng phần credentials cho kết nối kênh."""
+    """Cập nhật trạng thái, xoay vòng credentials (messenger) hoặc cấu hình widget (webchat)."""
     wants_creds = any(v is not None for v in (page_access_token, app_secret, verify_token))
-    if status is None and not wants_creds:
+    wants_webchat = any(v is not None for v in (allowed_origins, greeting, privacy_url))
+    if status is None and not wants_creds and not wants_webchat:
         raise InvalidChannelInput("At least one field must be provided")
     if status is not None and status not in _ALLOWED_STATUS:
         raise InvalidChannelInput("status must be 'active' or 'disabled'")
@@ -167,6 +215,8 @@ async def update_channel(
         raise InvalidChannelInput(
             "Credentials rotation is only supported for messenger connections"
         )
+    if wants_webchat and row.provider != "webchat":
+        raise InvalidChannelInput("Widget configuration is only supported for webchat connections")
 
     clean_updates: dict[str, str] = {}
     if page_access_token is not None:
@@ -180,6 +230,20 @@ async def update_channel(
 
     new_credentials_encrypted = row.credentials_encrypted
     new_config = dict(row.config or {})
+    if wants_webchat:
+        if allowed_origins is not None:
+            new_config["allowed_origins"] = normalize_allowed_origins(allowed_origins)
+        pub = normalize_webchat_public_config(greeting=greeting, privacy_url=privacy_url)
+        if greeting is not None:
+            if "greeting" in pub:
+                new_config["greeting"] = pub["greeting"]
+            else:
+                new_config.pop("greeting", None)
+        if privacy_url is not None:
+            if "privacy_url" in pub:
+                new_config["privacy_url"] = pub["privacy_url"]
+            else:
+                new_config.pop("privacy_url", None)
     if clean_updates:
         if len(clean_updates) == 3:
             creds: dict[str, str] = {}
@@ -206,7 +270,7 @@ async def update_channel(
                     "SET status = :st, config = CAST(:cfg AS jsonb), "
                     "    credentials_encrypted = :cred "
                     "WHERE tenant_id = :t AND id = :id "
-                    "RETURNING id, provider, external_account_id, status, public_key, "
+                    "RETURNING id, provider, external_account_id, status, public_key, config, "
                     "(credentials_encrypted IS NOT NULL) AS has_credentials, created_at"
                 ),
                 {

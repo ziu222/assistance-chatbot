@@ -25,12 +25,22 @@ class CreateMessengerIn(BaseModel):
     verify_token: str = Field(max_length=2048)
 
 
+class CreateWebchatIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    allowed_origins: list[str] = Field(min_length=1, max_length=10)
+    greeting: str | None = Field(default=None, max_length=300)
+    privacy_url: str | None = Field(default=None, max_length=500)
+
+
 class UpdateChannelIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: Literal["active", "disabled"] | None = None
     page_access_token: str | None = Field(default=None, max_length=2048)
     app_secret: str | None = Field(default=None, max_length=2048)
     verify_token: str | None = Field(default=None, max_length=2048)
+    allowed_origins: list[str] | None = Field(default=None, max_length=10)
+    greeting: str | None = Field(default=None, max_length=300)
+    privacy_url: str | None = Field(default=None, max_length=500)
 
 
 def _require(actor: StaffActor, action: str) -> UUID:
@@ -40,7 +50,7 @@ def _require(actor: StaffActor, action: str) -> UUID:
 
 
 def _channel_json(c: repo.ChannelSummary, public_origin: str) -> dict:
-    return {
+    data = {
         "id": str(c.id),
         "provider": c.provider,
         "external_account_id": c.external_account_id,
@@ -50,6 +60,10 @@ def _channel_json(c: repo.ChannelSummary, public_origin: str) -> dict:
         "webhook_url": build_webhook_url(public_origin, c.provider),
         "created_at": c.created_at.isoformat(),
     }
+    if c.provider == "webchat":
+        data["allowed_origins"] = list(c.allowed_origins)
+        data["public_config"] = c.public_config or {}
+    return data
 
 
 @router.get("")
@@ -62,7 +76,29 @@ async def list_channels(request: Request, actor: CurrentStaff) -> dict:
     return {
         "items": [_channel_json(c, settings.public_origin) for c in items],
         "credentials_configured": bool((settings.channel_credentials_key or "").strip()),
+        "public_origin": settings.public_origin.rstrip("/"),
     }
+
+
+@router.post("/webchat", dependencies=[Csrf])
+async def create_webchat_channel(
+    body: CreateWebchatIn, request: Request, actor: CurrentStaff
+) -> JSONResponse:
+    """Tạo kết nối widget webchat mới với `public_key` và allowlist origin."""
+    tenant_id = _require(actor, "channels.manage")
+    settings = request.app.state.settings
+    try:
+        async with request.app.state.session_factory() as s, s.begin():
+            created = await repo.create_webchat_channel(
+                s,
+                tenant_id=tenant_id,
+                allowed_origins=body.allowed_origins,
+                greeting=body.greeting,
+                privacy_url=body.privacy_url,
+            )
+    except InvalidChannelInput as exc:
+        raise ApiError(422, "invalid_request", str(exc)) from exc
+    return JSONResponse(_channel_json(created, settings.public_origin), status_code=201)
 
 
 @router.post("/messenger", dependencies=[Csrf])
@@ -120,6 +156,9 @@ async def update_channel(
                 page_access_token=body.page_access_token,
                 app_secret=body.app_secret,
                 verify_token=body.verify_token,
+                allowed_origins=body.allowed_origins,
+                greeting=body.greeting,
+                privacy_url=body.privacy_url,
                 credentials_key=settings.channel_credentials_key,
             )
     except repo.ChannelNotFound as exc:
