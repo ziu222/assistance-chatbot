@@ -35,6 +35,85 @@ export const FIELD_LABELS: Record<string, string> = {
   note: "ghi chú",
 };
 
+export const ALL_ORDER_FIELDS = [
+  "product",
+  "variant",
+  "quantity",
+  "name",
+  "phone",
+  "address",
+  "delivery_time",
+  "note",
+] as const;
+export type OrderField = (typeof ALL_ORDER_FIELDS)[number];
+export type OrderDestination = "staff_confirms" | "product_link" | "marketplace_link" | "website_checkout";
+export type PaymentMethod = "cod" | "bank_transfer";
+
+export const DESTINATION_LABELS: Record<OrderDestination, string> = {
+  staff_confirms: "Nhân viên gọi/nhắn xác nhận",
+  product_link: "Gửi link trang sản phẩm từ catalog",
+  marketplace_link: "Gửi link sản phẩm trên sàn",
+  website_checkout: "Gửi link thanh toán website",
+};
+
+export type ChannelOverride = {
+  destination?: OrderDestination | null;
+  required_fields?: OrderField[] | null;
+};
+
+export type OrderFlowConfig = {
+  enabled: boolean;
+  required_fields: OrderField[];
+  payment_methods: PaymentMethod[];
+  payment_text: string | null;
+  destination: OrderDestination;
+  confirm_text: string;
+  by_channel: Record<string, ChannelOverride>;
+  checkout_url: string | null;
+};
+
+export type OrderFlowRelease = {
+  number: number;
+  created_at: string;
+  current?: boolean;
+};
+
+export type OrderFlowState = {
+  current: number | null;
+  config: OrderFlowConfig;
+  releases: OrderFlowRelease[];
+};
+
+const flowKey = ["order-flow"] as const;
+
+export const useOrderFlow = () =>
+  useQuery({
+    queryKey: flowKey,
+    queryFn: () => apiFetch<OrderFlowState>("/api/v1/order-flow"),
+  });
+
+export function usePublishOrderFlow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (config: OrderFlowConfig) =>
+      apiFetch<OrderFlowState>("/api/v1/order-flow/releases", { method: "POST", body: config }),
+    onSuccess: (data) => {
+      qc.setQueryData(flowKey, data);
+    },
+  });
+}
+
+export function useRestoreOrderFlow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (number: number) =>
+      apiFetch<OrderFlowState>(`/api/v1/order-flow/releases/${number}/restore`, { method: "POST" }),
+    onSuccess: (data) => {
+      qc.setQueryData(flowKey, data);
+    },
+  });
+}
+
 const key = ["order-requests"] as const;
 
 export const useOrderRequests = () =>

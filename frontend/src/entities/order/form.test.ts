@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { normalizeVnPhone, validateOrderPatch } from "./form";
+import type { OrderFlowConfig } from "./api";
+import { normalizeVnPhone, validateOrderFlowConfig, validateOrderPatch } from "./form";
 
 describe("order request form validation", () => {
   it("normalizes Vietnamese phone numbers", () => {
@@ -51,5 +52,42 @@ describe("order request form validation", () => {
       true,
     );
     expect(badQty.ok).toBe(false);
+  });
+});
+
+describe("order flow config validation", () => {
+  const base: OrderFlowConfig = {
+    enabled: true,
+    required_fields: ["phone", "product"],
+    payment_methods: ["cod"],
+    payment_text: "  Chuyển khoản MB 123456  ",
+    destination: "staff_confirms",
+    confirm_text: "  Dạ em ghi nhận ạ.  ",
+    by_channel: {
+      webchat: { destination: "product_link", required_fields: null },
+      messenger: { destination: null, required_fields: null },
+    },
+    checkout_url: "",
+  };
+
+  it("normalizes order of required_fields and strips empty channel overrides", () => {
+    const res = validateOrderFlowConfig(base);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.required_fields).toEqual(["product", "phone"]);
+      expect(res.value.confirm_text).toBe("Dạ em ghi nhận ạ.");
+      expect(res.value.payment_text).toBe("Chuyển khoản MB 123456");
+      expect(res.value.checkout_url).toBeNull();
+      expect(Object.keys(res.value.by_channel)).toEqual(["webchat"]);
+    }
+  });
+
+  it("requires https checkout_url when destination is website_checkout", () => {
+    const bad = validateOrderFlowConfig({ ...base, destination: "website_checkout", checkout_url: "http://shop.vn/pay" });
+    expect(bad.ok).toBe(false);
+    const missing = validateOrderFlowConfig({ ...base, destination: "website_checkout", checkout_url: "" });
+    expect(missing.ok).toBe(false);
+    const ok = validateOrderFlowConfig({ ...base, destination: "website_checkout", checkout_url: "https://shop.vn/pay" });
+    expect(ok.ok).toBe(true);
   });
 });
