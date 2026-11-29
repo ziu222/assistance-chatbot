@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import {
   useArchiveEntry,
   useCatalogSearch,
+  useCatalogSources,
   useCoverage,
   useCreateEntry,
   useEntries,
@@ -9,12 +10,15 @@ import {
   useImportCatalog,
   useKnowledgeReleases,
   useRestoreKnowledgeRelease,
+  useSaveSheetsSource,
+  useSyncSheetsNow,
   useUpdateEntry,
   type DocEntry,
   type FaqEntry,
   type Kind,
 } from "../../entities/knowledge/api";
 import { buildOnboardingFaqs, missingOnboardingTopics } from "../../entities/knowledge/onboarding";
+import { validateSheetsSource } from "../../entities/knowledge/sheets";
 import {
   KNOWLEDGE_TOPICS,
   gapDraftTemplate,
@@ -254,6 +258,154 @@ function ContentTab({
 
 const CSV_HEADER = "sku,name,description,price_vnd,size,color,stock";
 
+function SheetsSyncCard({ canManage }: { canManage: boolean }) {
+  const sources = useCatalogSources();
+  const save = useSaveSheetsSource();
+  const sync = useSyncSheetsNow();
+  const [sheetInput, setSheetInput] = useState<string | null>(null);
+  const [rangeInput, setRangeInput] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  if (sources.isPending) return <p className="state">Đang tải cấu hình nguồn catalog…</p>;
+  if (sources.isError || !sources.data) return null;
+
+  const { service_account_email, sheets, runs } = sources.data;
+  const currentSheet = sheetInput ?? sheets?.spreadsheet_id ?? "";
+  const currentRange = rangeInput ?? sheets?.range ?? "A:G";
+
+  const copyEmail = async () => {
+    if (!service_account_email) return;
+    await navigator.clipboard?.writeText(service_account_email);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const onSave = (e: FormEvent) => {
+    e.preventDefault();
+    const res = validateSheetsSource(currentSheet, currentRange);
+    if (!res.ok) {
+      setFormError(res.error);
+      return;
+    }
+    setFormError(null);
+    save.mutate(res.value, {
+      onSuccess: (saved) => {
+        setSheetInput(saved.spreadsheet_id);
+        setRangeInput(saved.range);
+      },
+    });
+  };
+
+  return (
+    <section className="card stack" aria-labelledby="catalog-sheets">
+      <h3 id="catalog-sheets">Đồng bộ catalog từ Google Sheets</h3>
+      {!service_account_email ? (
+        <p className="muted">
+          Server chưa cấu hình <code>GOOGLE_SERVICE_ACCOUNT_JSON</code> nên tính năng đồng bộ Google Sheets đang tắt.
+        </p>
+      ) : (
+        <>
+          <div className="row">
+            <small className="muted">
+              Chia sẻ Google Sheet (quyền <strong>Xem</strong>) cho email: <code>{service_account_email}</code>
+            </small>
+            <button type="button" className="link" onClick={copyEmail}>
+              {copied ? "Đã sao chép" : "Sao chép"}
+            </button>
+          </div>
+          {canManage && (
+            <form className="stack" onSubmit={onSave}>
+              <label>
+                Link Google Sheets hoặc Spreadsheet ID
+                <input
+                  value={currentSheet}
+                  placeholder="https://docs.google.com/spreadsheets/d/..."
+                  onChange={(e) => setSheetInput(e.target.value)}
+                />
+              </label>
+              <label>
+                Vùng ô (range)
+                <input
+                  value={currentRange}
+                  maxLength={100}
+                  placeholder="A:G"
+                  onChange={(e) => setRangeInput(e.target.value)}
+                />
+              </label>
+              {formError && (
+                <p className="error" role="alert">
+                  {formError}
+                </p>
+              )}
+              {save.isError && (
+                <p className="error" role="alert">
+                  Không lưu được cấu hình Google Sheets.
+                </p>
+              )}
+              {save.isSuccess && <p role="status">Đã lưu nguồn Google Sheets.</p>}
+              <div className="row">
+                <button type="submit" disabled={save.isPending}>
+                  {save.isPending ? "Đang lưu…" : "Lưu nguồn Sheets"}
+                </button>
+                {sheets && (
+                  <button
+                    type="button"
+                    disabled={sync.isPending}
+                    onClick={() => sync.mutate()}
+                  >
+                    {sync.isPending ? "Đang đồng bộ…" : "Đồng bộ ngay"}
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+          {sync.isError && (
+            <p className="error" role="alert">
+              Đồng bộ Google Sheets thất bại. Kiểm tra lại quyền chia sẻ hoặc ID bảng tính.
+            </p>
+          )}
+          {sync.data && (
+            <div role="status">
+              <p>
+                Kết quả đồng bộ ({sync.data.status}): tạo mới {sync.data.created}, cập nhật {sync.data.updated}, tắt{" "}
+                {sync.data.deactivated}.
+              </p>
+              {sync.data.errors.length > 0 && (
+                <ul className="error">
+                  {sync.data.errors.map((err) => (
+                    <li key={err}>{err}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      {runs.length > 0 && (
+        <div className="stack">
+          <h4>Lịch sử đồng bộ gần đây</h4>
+          <ul className="plain">
+            {runs.slice(0, 10).map((r, idx) => (
+              <li key={r.id ?? `${r.source}-${r.started_at}-${idx}`} className="row">
+                <span className="badge">{r.source}</span>
+                <span className={`badge ${r.status === "ok" || r.status === "succeeded" ? "approved" : "failed"}`}>
+                  {r.status}
+                </span>
+                <small className="muted">
+                  {new Date(r.finished_at || r.started_at).toLocaleString("vi-VN")}
+                  {typeof r.created === "number" && ` · +${r.created} / ~${r.updated ?? 0}`}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function CatalogTab({ canManage }: { canManage: boolean }) {
   const importer = useImportCatalog();
   const [q, setQ] = useState("");
@@ -297,6 +449,7 @@ function CatalogTab({ canManage }: { canManage: boolean }) {
           )}
         </section>
       )}
+      <SheetsSyncCard canManage={canManage} />
       <section className="card" aria-labelledby="catalog-search">
         <h3 id="catalog-search">Thử tìm sản phẩm (như agent)</h3>
         <form
