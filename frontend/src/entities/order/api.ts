@@ -48,6 +48,28 @@ export const useOrderRequest = (id: string | null) =>
     enabled: id !== null,
   });
 
+export type CustomerFieldKey = "name" | "phone" | "address" | "delivery_time" | "note";
+export type CustomerPatch = Partial<Record<CustomerFieldKey, string | null>>;
+export type OrderPatchInput = {
+  id: string;
+  customer?: CustomerPatch;
+  quantity?: number;
+  variant?: string | null;
+};
+
+export function useUpdateOrderRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: OrderPatchInput) =>
+      apiFetch<OrderRequest>(`/api/v1/order-requests/${id}`, { method: "PATCH", body }),
+    onSuccess: (_, vars) => {
+      void qc.invalidateQueries({ queryKey: key });
+      void qc.invalidateQueries({ queryKey: [...key, vars.id] });
+      void qc.invalidateQueries({ queryKey: ["handoffs"] });
+    },
+  });
+}
+
 export function useOrderAction() {
   const qc = useQueryClient();
   return useMutation({
