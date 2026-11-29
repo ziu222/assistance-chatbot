@@ -2,13 +2,16 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   useChannels,
   useCreateMessengerChannel,
+  useCreateWebchatChannel,
   useUpdateChannel,
   type ChannelConnection,
 } from "../../entities/channel/api";
 import {
   MAX_PAGE_ID_LENGTH,
   MAX_SECRET_LENGTH,
+  buildEmbedSnippet,
   formatChannelError,
+  parseOriginsInput,
   validateMessengerCreate,
   validateMessengerRotate,
   type MessengerField,
@@ -18,15 +21,26 @@ import { channelLabel } from "../../entities/conversation/channel";
 function ChannelCard({
   connection,
   credentialsConfigured,
+  publicOrigin,
 }: {
   connection: ChannelConnection;
   credentialsConfigured: boolean;
+  publicOrigin: string;
 }) {
   const toggleStatus = useUpdateChannel();
   const rotateSecrets = useUpdateChannel();
+  const updateWebchat = useUpdateChannel();
   const [copied, setCopied] = useState(false);
+  const [copiedEmbed, setCopiedEmbed] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const copyTimer = useRef<number | null>(null);
+
+  const [editingWidget, setEditingWidget] = useState(false);
+  const [originsText, setOriginsText] = useState((connection.allowed_origins ?? []).join("\n"));
+  const [greeting, setGreeting] = useState(connection.public_config?.greeting ?? "");
+  const [privacyUrl, setPrivacyUrl] = useState(connection.public_config?.privacy_url ?? "");
+  const [widgetError, setWidgetError] = useState<string | null>(null);
+  const [widgetSuccess, setWidgetSuccess] = useState<string | null>(null);
 
   const [rotating, setRotating] = useState(false);
   const [pageAccessToken, setPageAccessToken] = useState("");
@@ -133,6 +147,30 @@ function ChannelCard({
             <dd>
               <code>{connection.public_key ?? "—"}</code>
             </dd>
+            <dt className="muted">Tên miền được phép</dt>
+            <dd>{(connection.allowed_origins ?? []).join(", ") || "Chưa cấu hình"}</dd>
+            {connection.public_key && (
+              <>
+                <dt className="muted">Mã nhúng</dt>
+                <dd className="row">
+                  <code>{buildEmbedSnippet(publicOrigin, connection.public_key)}</code>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={async () => {
+                      if (!connection.public_key) return;
+                      await navigator.clipboard?.writeText(
+                        buildEmbedSnippet(publicOrigin, connection.public_key),
+                      );
+                      setCopiedEmbed(true);
+                      setTimeout(() => setCopiedEmbed(false), 2000);
+                    }}
+                  >
+                    {copiedEmbed ? "Đã sao chép" : "Sao chép mã nhúng"}
+                  </button>
+                </dd>
+              </>
+            )}
           </>
         ) : (
           <>
@@ -166,6 +204,104 @@ function ChannelCard({
           </>
         )}
       </dl>
+
+      {!isExternal && (
+        <div className="stack">
+          <div className="row">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setWidgetError(null);
+                setWidgetSuccess(null);
+                setOriginsText((connection.allowed_origins ?? []).join("\n"));
+                setGreeting(connection.public_config?.greeting ?? "");
+                setPrivacyUrl(connection.public_config?.privacy_url ?? "");
+                setEditingWidget((v) => !v);
+              }}
+            >
+              {editingWidget ? "Đóng cấu hình Widget" : "Cấu hình Widget"}
+            </button>
+          </div>
+          {widgetSuccess && (
+            <p className="channel-notice ok" role="status">
+              {widgetSuccess}
+            </p>
+          )}
+          {editingWidget && (
+            <form
+              className="channel-rotate stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setWidgetSuccess(null);
+                const parsed = parseOriginsInput(originsText);
+                if (!parsed.ok) {
+                  setWidgetError(parsed.message);
+                  return;
+                }
+                if (privacyUrl.trim() && !privacyUrl.trim().startsWith("https://")) {
+                  setWidgetError("Link chính sách bảo mật phải bắt đầu bằng https://.");
+                  return;
+                }
+                setWidgetError(null);
+                updateWebchat.mutate(
+                  {
+                    id: connection.id,
+                    allowed_origins: parsed.origins,
+                    greeting: greeting.trim(),
+                    privacy_url: privacyUrl.trim(),
+                  },
+                  {
+                    onSuccess: () => {
+                      setEditingWidget(false);
+                      setWidgetSuccess("Đã cập nhật cấu hình Widget Webchat.");
+                    },
+                  },
+                );
+              }}
+            >
+              <label>
+                Tên miền được phép nhúng (mỗi dòng một tên miền)
+                <textarea
+                  rows={3}
+                  value={originsText}
+                  placeholder={"https://shop.vn\nhttp://localhost:5500"}
+                  onChange={(e) => setOriginsText(e.target.value)}
+                />
+              </label>
+              <label>
+                Lời chào mở đầu trên widget (tùy chọn)
+                <input
+                  value={greeting}
+                  maxLength={300}
+                  placeholder="Vd: Chào bạn! Shop có thể hỗ trợ gì ạ?"
+                  onChange={(e) => setGreeting(e.target.value)}
+                />
+              </label>
+              <label>
+                Link chính sách bảo mật (HTTPS, tùy chọn)
+                <input
+                  type="url"
+                  value={privacyUrl}
+                  maxLength={500}
+                  placeholder="https://shop.vn/privacy"
+                  onChange={(e) => setPrivacyUrl(e.target.value)}
+                />
+              </label>
+              {(widgetError || updateWebchat.isError) && (
+                <p className="error" role="alert">
+                  {widgetError ?? formatChannelError(updateWebchat.error)}
+                </p>
+              )}
+              <div className="row">
+                <button type="submit" disabled={updateWebchat.isPending}>
+                  {updateWebchat.isPending ? "Đang lưu…" : "Lưu cấu hình Widget"}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
 
       {isExternal && (
         <div className="row">
@@ -322,7 +458,45 @@ export function ChannelsPage({ canManage }: { canManage: boolean }) {
   }
 
   const credentialsConfigured = list.data?.credentials_configured ?? true;
+  const publicOrigin = list.data?.public_origin ?? window.location.origin;
   const items = list.data?.items ?? [];
+  const createWebchat = useCreateWebchatChannel();
+  const [newOrigins, setNewOrigins] = useState("");
+  const [newGreeting, setNewGreeting] = useState("");
+  const [newPrivacyUrl, setNewPrivacyUrl] = useState("");
+  const [webchatError, setWebchatError] = useState<string | null>(null);
+  const [webchatSuccess, setWebchatSuccess] = useState<string | null>(null);
+
+  const submitWebchat = (e: FormEvent) => {
+    e.preventDefault();
+    setWebchatSuccess(null);
+    createWebchat.reset();
+    const parsed = parseOriginsInput(newOrigins);
+    if (!parsed.ok) {
+      setWebchatError(parsed.message);
+      return;
+    }
+    if (newPrivacyUrl.trim() && !newPrivacyUrl.trim().startsWith("https://")) {
+      setWebchatError("Link chính sách bảo mật phải bắt đầu bằng https://.");
+      return;
+    }
+    setWebchatError(null);
+    createWebchat.mutate(
+      {
+        allowed_origins: parsed.origins,
+        greeting: newGreeting.trim() || undefined,
+        privacy_url: newPrivacyUrl.trim() || undefined,
+      },
+      {
+        onSuccess: () => {
+          setNewOrigins("");
+          setNewGreeting("");
+          setNewPrivacyUrl("");
+          setWebchatSuccess("Đã tạo Widget Webchat mới. Sao chép mã nhúng ở danh sách trên để gắn vào website.");
+        },
+      },
+    );
+  };
 
   const clearCreateField = (field: MessengerField) => {
     setCreateError(null);
@@ -389,9 +563,62 @@ export function ChannelsPage({ canManage }: { canManage: boolean }) {
               key={conn.id}
               connection={conn}
               credentialsConfigured={credentialsConfigured}
+              publicOrigin={publicOrigin}
             />
           ))}
         </ul>
+      </section>
+
+      <section className="card stack" aria-labelledby="create-webchat">
+        <h2 id="create-webchat">Tạo Widget Webchat mới</h2>
+        <p className="muted">
+          Tạo widget chat nhúng trên website riêng của shop và giới hạn tên miền được phép nhúng (CSP <code>frame-ancestors</code>).
+        </p>
+        <form className="stack" onSubmit={submitWebchat}>
+          <label>
+            Tên miền được phép nhúng (mỗi dòng một tên miền)
+            <textarea
+              rows={3}
+              placeholder={"https://shop.vn\nhttp://localhost:5500"}
+              value={newOrigins}
+              onChange={(e) => setNewOrigins(e.target.value)}
+            />
+          </label>
+          <label>
+            Lời chào mở đầu trên widget (tùy chọn)
+            <input
+              value={newGreeting}
+              maxLength={300}
+              placeholder="Vd: Chào bạn! Shop có thể hỗ trợ gì ạ?"
+              onChange={(e) => setNewGreeting(e.target.value)}
+            />
+          </label>
+          <label>
+            Link chính sách bảo mật (HTTPS, tùy chọn)
+            <input
+              type="url"
+              value={newPrivacyUrl}
+              maxLength={500}
+              placeholder="https://shop.vn/privacy"
+              onChange={(e) => setNewPrivacyUrl(e.target.value)}
+            />
+          </label>
+          {(webchatError || createWebchat.isError) && (
+            <p className="error" role="alert">
+              {webchatError ?? formatChannelError(createWebchat.error)}
+            </p>
+          )}
+          {webchatSuccess && (
+            <p className="channel-notice ok" role="status">
+              {webchatSuccess}
+            </p>
+          )}
+          <div className="row">
+            <button type="submit" disabled={createWebchat.isPending}>
+              {createWebchat.isPending ? "Đang tạo…" : "Tạo Widget Webchat"}
+            </button>
+          </div>
+        </form>
       </section>
 
       <section className="card stack" aria-labelledby="connect-messenger">
