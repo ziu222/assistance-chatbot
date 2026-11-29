@@ -138,7 +138,7 @@ export function AppShell({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
       )}
       {view === "orders" && (
         <main className="admin-main">
-          <OrdersPage />
+          <OrdersPage canManage={canManage} />
         </main>
       )}
       {view === "agent" && (
