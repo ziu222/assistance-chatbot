@@ -129,6 +129,7 @@ export function AppShell({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
           onSelect={select}
           provider={provider}
           onProviderChange={selectProvider}
+          canManage={canManage}
         />
       )}
       {view === "queue" && (
