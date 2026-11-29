@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { channelApiErrorMessage, validateMessengerCreate, validateMessengerRotate } from "./form";
+import {
+  buildEmbedSnippet,
+  channelApiErrorMessage,
+  parseOriginsInput,
+  validateMessengerCreate,
+  validateMessengerRotate,
+} from "./form";
 
 describe("validateMessengerCreate", () => {
   const valid = {
@@ -118,5 +124,17 @@ describe("channelApiErrorMessage", () => {
 
   it("returns a safe Vietnamese fallback for unknown error codes", () => {
     expect(channelApiErrorMessage("unknown_error")).toBeTruthy();
+  });
+
+  it("parses and validates webchat origins and builds embed snippet", () => {
+    expect(parseOriginsInput("https://Shop.vn/\nhttp://localhost:5500")).toEqual({
+      ok: true,
+      origins: ["https://shop.vn", "http://localhost:5500"],
+    });
+    expect(parseOriginsInput("https://shop.vn/path").ok).toBe(false);
+    expect(parseOriginsInput("   ").ok).toBe(false);
+    expect(buildEmbedSnippet("https://chat.atlas.vn/", "wc_abc123")).toBe(
+      '<script src="https://chat.atlas.vn/widget/loader.js" data-key="wc_abc123" async></script>',
+    );
   });
 });
