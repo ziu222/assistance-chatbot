@@ -132,10 +132,10 @@ async def test_messenger_allowed_within_24h_and_blocked_after(session_factory):
     assert blocked.sent is False and blocked.blocked_reason == "channel"
 
 
-async def test_zalo_oa_blocked_until_a_delivery_adapter_exists(session_factory):
+async def test_zalo_oa_enforces_48h_window_and_8_reply_limit(session_factory):
     now = datetime.now(UTC)
 
-    # Trong 48h & dưới 8 tin phản hồi ⇒ gửi thành công
+    # Trong 48h & dưới 8 tin phản hồi ⇒ gửi thành công (đã có ZaloOASender)
     ctx_ok, conv_ok = await _setup_channel_conv(
         session_factory, provider="zalo_oa", customer_at=now - timedelta(hours=30)
     )
@@ -149,9 +149,7 @@ async def test_zalo_oa_blocked_until_a_delivery_adapter_exists(session_factory):
             based_on_sequence=1,
             content="Dạ shop hỗ trợ đổi trong 7 ngày ạ.",
         )
-    # Trong cửa sổ nhưng chưa có adapter giao tin cho kênh này ⇒ vẫn chặn (quy tắc cửa sổ được
-    # kiểm ở test_autopilot_channels.py).
-    assert ok.sent is False and ok.blocked_reason == "channel"
+    assert ok.sent is True and ok.blocked_reason is None
 
     # Quá 48h ⇒ chặn bằng `channel`
     ctx_old, conv_old = await _setup_channel_conv(

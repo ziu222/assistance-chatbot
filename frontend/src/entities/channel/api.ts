@@ -36,6 +36,14 @@ export type CreateMessengerInput = {
   verify_token: string;
 };
 
+export type CreateZaloInput = {
+  oa_id: string;
+  app_id: string;
+  oa_secret_key: string;
+  access_token: string;
+  refresh_token: string;
+};
+
 export type UpdateChannelInput = {
   id: string;
   status?: ChannelStatus;
@@ -45,6 +53,10 @@ export type UpdateChannelInput = {
   allowed_origins?: string[];
   greeting?: string;
   privacy_url?: string;
+  app_id?: string;
+  oa_secret_key?: string;
+  access_token?: string;
+  refresh_token?: string;
 };
 
 export const channelKeys = {
@@ -85,7 +97,20 @@ export function useCreateWebchatChannel() {
   });
 }
 
-/** Đổi trạng thái `active`/`disabled`, xoay vòng token/secret hoặc sửa cấu hình widget webchat. */
+/** Tạo kết nối Zalo OA mới với credentials được mã hóa phía server. */
+export function useCreateZaloChannel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateZaloInput) =>
+      apiFetch<ChannelConnection>("/api/v1/channels/zalo", { method: "POST", body }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: channelKeys.list });
+      void qc.invalidateQueries({ queryKey: ["channel-connections"] });
+    },
+  });
+}
+
+/** Đổi trạng thái, xoay vòng token/secret hoặc sửa cấu hình widget webchat; chỉ gửi các trường thay đổi. */
 export function useUpdateChannel() {
   const qc = useQueryClient();
   return useMutation({
@@ -98,6 +123,10 @@ export function useUpdateChannel() {
       if (body.allowed_origins !== undefined) payload.allowed_origins = body.allowed_origins;
       if (body.greeting !== undefined) payload.greeting = body.greeting;
       if (body.privacy_url !== undefined) payload.privacy_url = body.privacy_url;
+      if (body.app_id !== undefined) payload.app_id = body.app_id;
+      if (body.oa_secret_key !== undefined) payload.oa_secret_key = body.oa_secret_key;
+      if (body.access_token !== undefined) payload.access_token = body.access_token;
+      if (body.refresh_token !== undefined) payload.refresh_token = body.refresh_token;
       return apiFetch<ChannelConnection>(`/api/v1/channels/${id}`, { method: "PATCH", body: payload });
     },
     onSuccess: () => {

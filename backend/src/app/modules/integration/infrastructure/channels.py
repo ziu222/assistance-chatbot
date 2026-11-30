@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.integration.domain.channels import (
     InvalidChannelInput,
+    normalize_account_id,
     normalize_allowed_origins,
     normalize_page_id,
     normalize_secret,
@@ -176,6 +177,65 @@ async def create_messenger_channel(
     return _to_summary(row)
 
 
+async def create_zalo_channel(
+    s: AsyncSession,
+    *,
+    tenant_id: UUID,
+    oa_id: str,
+    app_id: str,
+    oa_secret_key: str,
+    access_token: str,
+    refresh_token: str,
+    credentials_key: str,
+) -> ChannelSummary:
+    """Tạo kết nối Zalo OA mới với credentials mã hóa Fernet."""
+    clean_oa_id = normalize_account_id(oa_id, "oa_id")
+    clean_app_id = normalize_account_id(app_id, "app_id")
+    clean_secret = normalize_secret(oa_secret_key, "oa_secret_key")
+    clean_access = normalize_secret(access_token, "access_token")
+    clean_refresh = normalize_secret(refresh_token, "refresh_token")
+
+    encrypted = encrypt_json(
+        {
+            "app_id": clean_app_id,
+            "oa_secret_key": clean_secret,
+            "access_token": clean_access,
+            "refresh_token": clean_refresh,
+        },
+        credentials_key,
+    )
+    conn_id = uuid4()
+    try:
+        row = (
+            await s.execute(
+                text(
+                    "INSERT INTO channel_connections "
+                    "(id, tenant_id, provider, external_account_id, status, config, "
+                    " credentials_encrypted) "
+                    "VALUES (:id, :t, 'zalo_oa', :ext, 'active', '{}'::jsonb, :cred) "
+                    "RETURNING id, provider, external_account_id, status, public_key, config, "
+                    "(credentials_encrypted IS NOT NULL) AS has_credentials, created_at"
+                ),
+                {
+                    "id": conn_id,
+                    "t": tenant_id,
+                    "ext": clean_oa_id,
+                    "cred": encrypted,
+                },
+            )
+        ).one()
+    except IntegrityError as exc:
+        if _is_unique_external_violation(exc):
+            raise ChannelAlreadyExists from exc
+        raise
+
+    log.info(
+        "zalo_oa channel connected",
+        extra={"tenant_id": str(tenant_id), "connection_id": str(conn_id)},
+    )
+    return _to_summary(row)
+
+
 async def update_channel(
     s: AsyncSession,
     *,
@@ -185,15 +245,20 @@ async def update_channel(
     page_access_token: str | None = None,
     app_secret: str | None = None,
     verify_token: str | None = None,
+    app_id: str | None = None,
+    oa_secret_key: str | None = None,
+    access_token: str | None = None,
+    refresh_token: str | None = None,
     allowed_origins: list[str] | None = None,
     greeting: str | None = None,
     privacy_url: str | None = None,
     credentials_key: str,
 ) -> ChannelSummary:
-    """Cập nhật trạng thái, xoay vòng credentials (messenger) hoặc cấu hình widget (webchat)."""
-    wants_creds = any(v is not None for v in (page_access_token, app_secret, verify_token))
+    """Cập nhật trạng thái, xoay vòng credentials (messenger/zalo_oa) hoặc cấu hình webchat."""
+    wants_messenger = any(v is not None for v in (page_access_token, app_secret, verify_token))
+    wants_zalo = any(v is not None for v in (app_id, oa_secret_key, access_token, refresh_token))
     wants_webchat = any(v is not None for v in (allowed_origins, greeting, privacy_url))
-    if status is None and not wants_creds and not wants_webchat:
+    if status is None and not wants_messenger and not wants_zalo and not wants_webchat:
         raise InvalidChannelInput("At least one field must be provided")
     if status is not None and status not in _ALLOWED_STATUS:
         raise InvalidChannelInput("status must be 'active' or 'disabled'")
@@ -211,9 +276,13 @@ async def update_channel(
     if row is None:
         raise ChannelNotFound
 
-    if wants_creds and row.provider != "messenger":
+    if wants_messenger and row.provider != "messenger":
         raise InvalidChannelInput(
-            "Credentials rotation is only supported for messenger connections"
+            "Messenger credentials rotation is only supported for messenger connections"
+        )
+    if wants_zalo and row.provider != "zalo_oa":
+        raise InvalidChannelInput(
+            "Zalo OA credentials rotation is only supported for zalo_oa connections"
         )
     if wants_webchat and row.provider != "webchat":
         raise InvalidChannelInput("Widget configuration is only supported for webchat connections")
@@ -227,6 +296,14 @@ async def update_channel(
         clean_updates["app_secret"] = normalize_secret(app_secret, "app_secret")
     if verify_token is not None:
         clean_updates["verify_token"] = normalize_secret(verify_token, "verify_token")
+    if app_id is not None:
+        clean_updates["app_id"] = normalize_account_id(app_id, "app_id")
+    if oa_secret_key is not None:
+        clean_updates["oa_secret_key"] = normalize_secret(oa_secret_key, "oa_secret_key")
+    if access_token is not None:
+        clean_updates["access_token"] = normalize_secret(access_token, "access_token")
+    if refresh_token is not None:
+        clean_updates["refresh_token"] = normalize_secret(refresh_token, "refresh_token")
 
     new_credentials_encrypted = row.credentials_encrypted
     new_config = dict(row.config or {})
@@ -245,7 +322,8 @@ async def update_channel(
             else:
                 new_config.pop("privacy_url", None)
     if clean_updates:
-        if len(clean_updates) == 3:
+        full_count = 3 if row.provider == "messenger" else 4
+        if len(clean_updates) == full_count:
             creds: dict[str, str] = {}
         elif row.credentials_encrypted:
             try:

@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     # Mã hóa credentials kênh ngoài (O5 / ADR-0036): khóa Fernet base64 32-byte.
     channel_credentials_key: str = ""
     messenger_graph_base_url: str = "https://graph.facebook.com/v21.0"
+    zalo_api_base_url: str = "https://openapi.zalo.me"
+    zalo_oauth_base_url: str = "https://oauth.zaloapp.com"
 
 
 @lru_cache

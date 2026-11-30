@@ -20,6 +20,7 @@ from app.modules.knowledge.infrastructure.catalog_sync import run_catalog_schedu
 from app.modules.orders.infrastructure.staff_actions import run_order_maintenance
 from app.modules.outbound.infrastructure.deliveries import DeliveryWorker
 from app.modules.outbound.infrastructure.messenger_sender import MessengerSender
+from app.modules.outbound.infrastructure.zalo_sender import ZaloOASender
 from app.modules.shadow.infrastructure.comparisons import run_shadow_comparisons
 from app.shared.infrastructure.db import create_engine, create_session_factory
 from app.shared.infrastructure.logging import configure_logging
@@ -62,7 +63,12 @@ async def main() -> None:
     if settings.channel_credentials_key:
         delivery_http = httpx.AsyncClient(timeout=10.0)
         senders = {
-            "messenger": MessengerSender(settings.messenger_graph_base_url, client=delivery_http)
+            "messenger": MessengerSender(settings.messenger_graph_base_url, client=delivery_http),
+            "zalo_oa": ZaloOASender(
+                settings.zalo_api_base_url,
+                settings.zalo_oauth_base_url,
+                client=delivery_http,
+            ),
         }
         tasks.append(DeliveryWorker(factory, settings.channel_credentials_key, senders).run(stop))
     try:

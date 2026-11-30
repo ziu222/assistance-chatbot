@@ -20,6 +20,7 @@ from app.modules.integration.infrastructure.webchat.token import TokenSigner
 from app.modules.integration.presentation.http.channels import router as channels_api
 from app.modules.integration.presentation.http.messenger_webhook import router as messenger_webhook
 from app.modules.integration.presentation.http.public_webchat import router as public_webchat
+from app.modules.integration.presentation.http.zalo_webhook import router as zalo_webhook
 from app.modules.knowledge.presentation.http.knowledge import router as knowledge_api
 from app.modules.learning.presentation.http.candidates import router as learning_candidates_api
 from app.modules.learning.presentation.http.drafts import router as learning_drafts_api
@@ -73,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     http_errors.install(app)
     app.include_router(public_webchat)
     app.include_router(messenger_webhook)
+    app.include_router(zalo_webhook)
     app.include_router(channels_api)
     app.include_router(staff_auth)
     app.include_router(staff_inbox)

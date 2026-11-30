@@ -22,6 +22,30 @@ export type Product = {
 export type Coverage = { topic: string; label: string; covered: boolean; sources: { type: Kind; id: string; title: string }[] };
 export type Gap = { topic: string; label: string; count: number };
 export type ImportResult = { items: number; created: number; updated: number };
+export type SheetsSourceConfig = { spreadsheet_id: string; range: string };
+export type CatalogSyncRun = {
+  id?: string;
+  source: string;
+  status: string;
+  created?: number;
+  updated?: number;
+  deactivated?: number;
+  errors?: string[];
+  started_at: string;
+  finished_at: string;
+};
+export type CatalogSourcesResponse = {
+  service_account_email: string | null;
+  sheets: SheetsSourceConfig | null;
+  runs: CatalogSyncRun[];
+};
+export type SheetsSyncResponse = {
+  status: string;
+  created: number;
+  updated: number;
+  deactivated: number;
+  errors: string[];
+};
 export type KnowledgeRelease = {
   id: string;
   number: number;
@@ -67,8 +91,36 @@ export function useArchiveEntry(kind: Kind) {
 }
 
 export function useImportCatalog() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (csv: string) => apiFetch<ImportResult>("/api/v1/catalog/import", { method: "POST", csv }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["catalog", "sources"] }),
+  });
+}
+
+export const useCatalogSources = () =>
+  useQuery({
+    queryKey: ["catalog", "sources"],
+    queryFn: () => apiFetch<CatalogSourcesResponse>("/api/v1/catalog/sources"),
+  });
+
+export function useSaveSheetsSource() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SheetsSourceConfig) =>
+      apiFetch<SheetsSourceConfig>("/api/v1/catalog/sources/sheets", { method: "PUT", body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["catalog", "sources"] }),
+  });
+}
+
+export function useSyncSheetsNow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiFetch<SheetsSyncResponse>("/api/v1/catalog/sources/sheets/sync", { method: "POST" }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["catalog", "sources"] });
+      void qc.invalidateQueries({ queryKey: ["catalog-search"] });
+    },
   });
 }
 
