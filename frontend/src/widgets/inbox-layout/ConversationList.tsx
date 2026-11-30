@@ -1,10 +1,17 @@
-import { useConversationList } from "../../entities/conversation/api";
+import { useState } from "react";
+import { useConversationList, type ConversationStatusFilter } from "../../entities/conversation/api";
 import {
   CHANNEL_FILTERS,
   channelLabel,
   type ChannelProvider,
 } from "../../entities/conversation/channel";
 import { formatTime } from "../../shared/lib/format";
+
+const STATUS_FILTERS: { id: ConversationStatusFilter; label: string }[] = [
+  { id: "open", label: "Đang mở" },
+  { id: "closed", label: "Đã đóng" },
+  { id: null, label: "Tất cả" },
+];
 
 type Props = {
   selectedId: string | null;
@@ -14,8 +21,9 @@ type Props = {
 };
 
 export function ConversationList({ selectedId, onSelect, provider, onProviderChange }: Props) {
+  const [status, setStatus] = useState<ConversationStatusFilter>("open");
   const { conversations, isPending, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
-    useConversationList(provider);
+    useConversationList(provider, status);
 
   return (
     <>
@@ -27,6 +35,19 @@ export function ConversationList({ selectedId, onSelect, provider, onProviderCha
             className={provider === f.id ? "active" : ""}
             aria-pressed={provider === f.id}
             onClick={() => onProviderChange(f.id)}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+      <div className="channel-filter" role="group" aria-label="Lọc theo trạng thái">
+        {STATUS_FILTERS.map((f) => (
+          <button
+            key={f.id ?? "all"}
+            type="button"
+            className={status === f.id ? "active" : ""}
+            aria-pressed={status === f.id}
+            onClick={() => setStatus(f.id)}
           >
             {f.label}
           </button>

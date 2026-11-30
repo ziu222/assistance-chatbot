@@ -1,5 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { useConversation } from "../../entities/conversation/api";
+import {
+  useCloseConversation,
+  useConversation,
+  useEraseCustomerPii,
+  useReopenConversation,
+} from "../../entities/conversation/api";
 import { channelLabel } from "../../entities/conversation/channel";
 import { useTimeline } from "../../entities/message/api";
 import { useOpenHandoff } from "../../entities/handoff/api";
@@ -16,11 +21,22 @@ const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
   failed: "Gửi thất bại",
 };
 
-export function ConversationWorkspace({ conversationId }: { conversationId: string }) {
+export function ConversationWorkspace({
+  conversationId,
+  canManage = false,
+}: {
+  conversationId: string;
+  canManage?: boolean;
+}) {
   const conversation = useConversation(conversationId);
   const timeline = useTimeline(conversationId);
   const returnToBot = useReturnToBot(conversationId);
   const flag = useOpenHandoff(conversationId);
+  const closeConv = useCloseConversation(conversationId);
+  const reopenConv = useReopenConversation(conversationId);
+  const erasePii = useEraseCustomerPii();
+  const [confirmErase, setConfirmErase] = useState(false);
+  const [eraseWord, setEraseWord] = useState("");
   const [pending, setPending] = useState<PendingReply[]>([]);
   const logRef = useRef<HTMLOListElement>(null);
   const atBottom = useRef(true);
@@ -76,7 +92,76 @@ export function ConversationWorkspace({ conversationId }: { conversationId: stri
             Trả lại cho bot
           </button>
         )}
+        {c.status === "open" ? (
+          <button
+            type="button"
+            className="link"
+            disabled={closeConv.isPending}
+            onClick={() => closeConv.mutate()}
+          >
+            {closeConv.isPending ? "Đang đóng…" : "Đóng hội thoại"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="link"
+            disabled={reopenConv.isPending}
+            onClick={() => reopenConv.mutate()}
+          >
+            {reopenConv.isPending ? "Đang mở…" : "Mở lại"}
+          </button>
+        )}
+        {canManage && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setConfirmErase((v) => !v);
+              setEraseWord("");
+            }}
+          >
+            Xóa dữ liệu cá nhân
+          </button>
+        )}
       </header>
+      {canManage && confirmErase && (
+        <div className="window-banner expiring" role="region" aria-label="Xác nhận xóa dữ liệu cá nhân">
+          <div className="row">
+            <span>
+              Xóa vĩnh viễn tên, nội dung tin nhắn và thông tin phiếu đặt hàng của khách này. Gõ <strong>XOA</strong> để xác nhận:
+            </span>
+            <input
+              aria-label="Gõ XOA để xác nhận"
+              value={eraseWord}
+              maxLength={10}
+              placeholder="XOA"
+              onChange={(e) => setEraseWord(e.target.value)}
+            />
+            <button
+              type="button"
+              disabled={eraseWord.trim() !== "XOA" || erasePii.isPending}
+              onClick={() =>
+                erasePii.mutate(c.customer.id, {
+                  onSuccess: () => {
+                    setConfirmErase(false);
+                    setEraseWord("");
+                  },
+                })
+              }
+            >
+              {erasePii.isPending ? "Đang xóa…" : "Xác nhận xóa"}
+            </button>
+            <button type="button" className="link" onClick={() => setConfirmErase(false)}>
+              Hủy
+            </button>
+          </div>
+          {erasePii.isError && (
+            <p className="error" role="alert">
+              Không xóa được dữ liệu cá nhân. Thử lại sau.
+            </p>
+          )}
+        </div>
+      )}
       <ol
         ref={logRef}
         className="timeline"

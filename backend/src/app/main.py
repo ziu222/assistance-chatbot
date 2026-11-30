@@ -15,7 +15,12 @@ from app.modules.authoring.presentation.http.writing import router as writing_ap
 from app.modules.conversation_policy.presentation.http.policy import router as policy_api
 from app.modules.identity.presentation.http.auth import router as staff_auth
 from app.modules.inbox.presentation.http.events import router as staff_events
-from app.modules.inbox.presentation.http.staff_inbox import router as staff_inbox
+from app.modules.inbox.presentation.http.staff_inbox import (
+    customers_router as staff_customers,
+)
+from app.modules.inbox.presentation.http.staff_inbox import (
+    router as staff_inbox,
+)
 from app.modules.integration.infrastructure.webchat.token import TokenSigner
 from app.modules.integration.presentation.http.channels import router as channels_api
 from app.modules.integration.presentation.http.messenger_webhook import router as messenger_webhook
@@ -78,6 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(channels_api)
     app.include_router(staff_auth)
     app.include_router(staff_inbox)
+    app.include_router(staff_customers)
     app.include_router(staff_events)
     app.include_router(agents_api)
     app.include_router(agent_runs_api)
