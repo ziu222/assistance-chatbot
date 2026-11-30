@@ -83,7 +83,7 @@ def _occurred_at(raw_timestamp: Any) -> datetime:
 
 
 def parse_zalo_webhook(payload: dict[str, Any]) -> ZaloInbound | None:
-    """Trích tin nhắn văn bản của khách từ payload webhook Zalo OA (`event_name == 'user_send_text'`).
+    """Trích tin văn bản của khách từ payload webhook Zalo OA (`user_send_text`).
 
     Bỏ qua các sự kiện khác (follow, unfollow, user_send_image, oa_send_text, ...).
     """
