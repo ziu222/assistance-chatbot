@@ -196,3 +196,36 @@ export function formatChannelError(error: unknown): string {
   if (error instanceof ApiError) return channelApiErrorMessage(error.code);
   return "Không kết nối được máy chủ. Vui lòng thử lại.";
 }
+
+const ORIGIN_RE = /^https?:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/;
+
+/** Tách và kiểm tra danh sách origin được phép nhúng widget (mỗi dòng hoặc dấu phẩy một origin). */
+export function parseOriginsInput(raw: string): { ok: true; origins: string[] } | { ok: false; message: string } {
+  const parts = raw
+    .split(/[\n,]/)
+    .map((s) => s.trim().toLowerCase().replace(/\/+$/, ""))
+    .filter(Boolean);
+  if (parts.length === 0) {
+    return { ok: false, message: "Nhập ít nhất một tên miền được phép nhúng (vd: https://shop.vn)." };
+  }
+  if (parts.length > 10) {
+    return { ok: false, message: "Tối đa 10 tên miền cho mỗi widget." };
+  }
+  const unique: string[] = [];
+  for (const p of parts) {
+    if (!ORIGIN_RE.test(p)) {
+      return {
+        ok: false,
+        message: `Tên miền "${p}" chưa đúng dạng scheme://host[:port] (không chứa đường dẫn).`,
+      };
+    }
+    if (!unique.includes(p)) unique.push(p);
+  }
+  return { ok: true, origins: unique };
+}
+
+/** Dựng đoạn mã nhúng `<script>` an toàn cho widget webchat. */
+export function buildEmbedSnippet(publicOrigin: string, publicKey: string): string {
+  const origin = publicOrigin.trim().replace(/\/+$/, "") || window.location.origin;
+  return `<script src="${origin}/widget/loader.js" data-key="${publicKey}" async></script>`;
+}

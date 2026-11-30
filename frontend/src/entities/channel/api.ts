@@ -13,11 +13,20 @@ export type ChannelConnection = {
   has_credentials: boolean;
   webhook_url: string | null;
   created_at: string;
+  allowed_origins?: string[];
+  public_config?: { greeting?: string; privacy_url?: string };
 };
 
 export type ChannelListResponse = {
   items: ChannelConnection[];
   credentials_configured: boolean;
+  public_origin?: string;
+};
+
+export type CreateWebchatInput = {
+  allowed_origins: string[];
+  greeting?: string;
+  privacy_url?: string;
 };
 
 export type CreateMessengerInput = {
@@ -41,6 +50,9 @@ export type UpdateChannelInput = {
   page_access_token?: string;
   app_secret?: string;
   verify_token?: string;
+  allowed_origins?: string[];
+  greeting?: string;
+  privacy_url?: string;
   app_id?: string;
   oa_secret_key?: string;
   access_token?: string;
@@ -72,6 +84,19 @@ export function useCreateMessengerChannel() {
   });
 }
 
+/** Tạo kết nối widget webchat mới với danh sách origin được phép nhúng. */
+export function useCreateWebchatChannel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateWebchatInput) =>
+      apiFetch<ChannelConnection>("/api/v1/channels/webchat", { method: "POST", body }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: channelKeys.list });
+      void qc.invalidateQueries({ queryKey: ["channel-connections"] });
+    },
+  });
+}
+
 /** Tạo kết nối Zalo OA mới với credentials được mã hóa phía server. */
 export function useCreateZaloChannel() {
   const qc = useQueryClient();
@@ -85,7 +110,7 @@ export function useCreateZaloChannel() {
   });
 }
 
-/** Đổi trạng thái `active`/`disabled` hoặc xoay vòng token/secret; chỉ gửi các trường thay đổi. */
+/** Đổi trạng thái, xoay vòng token/secret hoặc sửa cấu hình widget webchat; chỉ gửi các trường thay đổi. */
 export function useUpdateChannel() {
   const qc = useQueryClient();
   return useMutation({
@@ -95,6 +120,9 @@ export function useUpdateChannel() {
       if (body.page_access_token !== undefined) payload.page_access_token = body.page_access_token;
       if (body.app_secret !== undefined) payload.app_secret = body.app_secret;
       if (body.verify_token !== undefined) payload.verify_token = body.verify_token;
+      if (body.allowed_origins !== undefined) payload.allowed_origins = body.allowed_origins;
+      if (body.greeting !== undefined) payload.greeting = body.greeting;
+      if (body.privacy_url !== undefined) payload.privacy_url = body.privacy_url;
       if (body.app_id !== undefined) payload.app_id = body.app_id;
       if (body.oa_secret_key !== undefined) payload.oa_secret_key = body.oa_secret_key;
       if (body.access_token !== undefined) payload.access_token = body.access_token;
