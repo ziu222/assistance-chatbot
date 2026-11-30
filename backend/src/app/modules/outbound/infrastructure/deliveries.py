@@ -194,9 +194,7 @@ class DeliveryWorker:
         sender: ChannelSender,
     ) -> DeliveryOutcome:
         token = (
-            conn.page_access_token
-            if isinstance(conn, MessengerConnection)
-            else conn.access_token
+            conn.page_access_token if isinstance(conn, MessengerConnection) else conn.access_token
         )
         try:
             outcome = await sender.send(
@@ -220,9 +218,7 @@ class DeliveryWorker:
                 refresh_token=conn.refresh_token,
             )
             if refreshed is None:
-                return DeliveryOutcome(
-                    ok=False, retryable=False, error="zalo_token_refresh_failed"
-                )
+                return DeliveryOutcome(ok=False, retryable=False, error="zalo_token_refresh_failed")
             async with self._factory() as s, s.begin():
                 await zalo_connections.update_tokens(
                     s,

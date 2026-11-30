@@ -106,7 +106,9 @@ class ZaloOASender:
                 async with httpx.AsyncClient(timeout=_SEND_TIMEOUT_SECONDS) as client:
                     resp = await client.post(url, headers=headers, data=form)
         except httpx.HTTPError as exc:
-            log.warning("zalo token refresh network error", extra={"error_type": type(exc).__name__})
+            log.warning(
+                "zalo token refresh network error", extra={"error_type": type(exc).__name__}
+            )
             return None
 
         if not (200 <= resp.status_code < 300):

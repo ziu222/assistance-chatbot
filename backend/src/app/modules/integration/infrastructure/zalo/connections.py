@@ -96,7 +96,7 @@ async def update_tokens(
     refresh_token: str | None,
     credentials_key: str,
 ) -> bool:
-    """Cập nhật cặp `access_token` / `refresh_token` mới sau khi refresh OAuth v4 (khóa FOR UPDATE)."""
+    """Cập nhật cặp token mới sau khi refresh OAuth v4 (khóa FOR UPDATE)."""
     row = (
         await session.execute(
             text(
