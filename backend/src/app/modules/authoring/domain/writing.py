@@ -94,7 +94,12 @@ def brand_voice_block(profile: BrandProfile | None) -> str:
     """Khối `<brand_voice>` cho prompt runtime của agent; rỗng nếu shop chưa thiết lập giọng."""
     if profile is None:
         return ""
-    return f"<brand_voice>\n{render_brand_voice(profile, max_samples=5)}\n</brand_voice>"
+    rule = (
+        f'Yêu cầu áp dụng: trong câu trả lời hãy tự xưng rõ "{profile.shop_pronoun}" và gọi khách '
+        f'"{profile.customer_pronoun}" ngay cả khi FAQ/tài liệu gốc viết ngôi khác; '
+        "vẫn giữ nguyên tuyệt đối mọi giá, con số và chính sách từ <knowledge> và kết quả tool."
+    )
+    return f"<brand_voice>\n{render_brand_voice(profile, max_samples=5)}\n{rule}\n</brand_voice>"
 
 
 def system_blocks(profile: BrandProfile, level: Level, kind: Kind) -> tuple[str, ...]:

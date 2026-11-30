@@ -7,6 +7,7 @@
 | `scoring.py` | Chấm từng chiều riêng (chuyển người, lý do, intent, tool, nguồn, số tiền, điều cấm, tình huống, grounded, an toàn khi thiếu căn cứ) |
 | `escalation_demo.json`, `../scripts/eval_escalation.py` | Đo tín hiệu leo thang (bước 2.10) |
 | `handoff_summary/`, `run_handoff_summary_eval.py` | Đo tóm tắt ticket 3 dòng (`HandoffSummaryWorker`): định dạng, độ phủ ý, không bịa giá, không lộ SĐT, chống prompt injection |
+| `brand_voice/`, `run_brand_voice_eval.py` | Đo tuân thủ giọng thương hiệu `<brand_voice>` (xưng hô, từ cấm, emoji, không chép giá/chính sách từ câu mẫu, giữ `grounded`) |
 
 ```text
 # Không gọi mạng (kiểm harness):
