@@ -103,6 +103,19 @@ export function usePublishOrderFlow() {
   });
 }
 
+export type OrderFlowSuggestion = {
+  suggested: OrderFlowConfig;
+  filled: (keyof OrderFlowConfig)[];
+  sources: { type: "faq" | "doc"; id: string }[];
+};
+
+/** Bản nháp điền sẵn từ FAQ/tài liệu đã duyệt. Không phát hành, không đổi cache cấu hình. */
+export function useSuggestOrderFlow() {
+  return useMutation({
+    mutationFn: () => apiFetch<OrderFlowSuggestion>("/api/v1/order-flow/suggest", { method: "POST" }),
+  });
+}
+
 export function useRestoreOrderFlow() {
   const qc = useQueryClient();
   return useMutation({
