@@ -68,7 +68,9 @@ def test_build_webhook_url():
         == "https://api.shop.vn/webhooks/messenger"
     )
     assert build_webhook_url("https://api.shop.vn", "webchat") is None
-    assert build_webhook_url("https://api.shop.vn", "zalo_oa") is None
+    assert (
+        build_webhook_url("https://api.shop.vn/", "zalo_oa") == "https://api.shop.vn/webhooks/zalo"
+    )
 
 
 def test_channels_manage_rbac():
