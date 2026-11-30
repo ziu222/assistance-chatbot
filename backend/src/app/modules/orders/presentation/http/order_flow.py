@@ -1,4 +1,4 @@
-"""REST quy trình đặt hàng (thiết kế 03 §4.2, §7): xem, phát hành, khôi phục."""
+"""REST quy trình đặt hàng (thiết kế 03 §4.2–§4.3, §7): xem, gợi ý, phát hành, khôi phục."""
 
 from uuid import UUID
 
@@ -6,7 +6,9 @@ from fastapi import APIRouter, Request
 
 from app.modules.identity.domain.authorization import StaffActor, authorize
 from app.modules.identity.presentation.http.auth import Csrf, CurrentStaff
+from app.modules.knowledge.infrastructure.releases import active_snapshot
 from app.modules.orders.domain.order_flow import OrderFlowConfig
+from app.modules.orders.domain.suggest import suggest_order_flow
 from app.modules.orders.infrastructure.repository import (
     current_flow,
     list_releases,
@@ -47,6 +49,21 @@ async def publish(body: OrderFlowConfig, request: Request, actor: CurrentStaff) 
     async with request.app.state.session_factory() as s, s.begin():
         await publish_flow(s, tenant_id, body, actor.user_id)
     return await _state(request, tenant_id)
+
+
+@router.post("/suggest", dependencies=[Csrf])
+async def suggest(request: Request, actor: CurrentStaff) -> dict:
+    """Bản nháp điền sẵn từ tri thức đã duyệt, đè lên cấu hình hiện tại. Không phát hành."""
+    tenant_id = _require(actor, "knowledge.manage")
+    async with request.app.state.session_factory() as s:
+        current = await current_flow(s, tenant_id)
+        snapshot = await active_snapshot(s, tenant_id)
+    out = suggest_order_flow(snapshot, current.config if current else OrderFlowConfig())
+    return {
+        "suggested": out.config.model_dump(),
+        "filled": list(out.filled),
+        "sources": [{"type": t, "id": i} for t, i in out.sources],
+    }
 
 
 @router.post("/releases/{number}/restore", dependencies=[Csrf])
