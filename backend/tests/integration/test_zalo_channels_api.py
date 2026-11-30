@@ -10,7 +10,7 @@ TEST_CRED_KEY = Fernet.generate_key().decode("ascii")
 
 
 async def test_create_list_and_rotate_zalo_channel(app_client, session_factory):
-    client, ctx, _ = await logged_in(
+    client, ctx, *_ = await logged_in(
         lambda **o: app_client("https://api.test", channel_credentials_key=TEST_CRED_KEY, **o),
         session_factory,
         role="owner",
