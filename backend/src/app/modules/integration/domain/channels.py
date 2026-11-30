@@ -20,18 +20,23 @@ class InvalidChannelInput(ValueError):
     """Đầu vào kết nối kênh không hợp lệ."""
 
 
-def normalize_page_id(raw: str) -> str:
-    """Chuẩn hóa và kiểm tra `page_id` (bắt buộc không rỗng, <= 128 ký tự, không khoảng trắng)."""
+def normalize_account_id(raw: str, field_name: str = "page_id") -> str:
+    """Chuẩn hóa và kiểm tra ID tài khoản kênh (`page_id`, `oa_id`, `app_id`)."""
     if not isinstance(raw, str):
-        raise InvalidChannelInput("page_id must be a string")
+        raise InvalidChannelInput(f"{field_name} must be a string")
     value = raw.strip()
     if not value:
-        raise InvalidChannelInput("page_id must not be empty")
+        raise InvalidChannelInput(f"{field_name} must not be empty")
     if len(value) > MAX_PAGE_ID_LENGTH:
-        raise InvalidChannelInput(f"page_id must be at most {MAX_PAGE_ID_LENGTH} characters")
+        raise InvalidChannelInput(f"{field_name} must be at most {MAX_PAGE_ID_LENGTH} characters")
     if not _PAGE_ID_RE.fullmatch(value):
-        raise InvalidChannelInput("page_id contains invalid characters")
+        raise InvalidChannelInput(f"{field_name} contains invalid characters")
     return value
+
+
+def normalize_page_id(raw: str) -> str:
+    """Chuẩn hóa và kiểm tra `page_id` (bắt buộc không rỗng, <= 128 ký tự, không khoảng trắng)."""
+    return normalize_account_id(raw, "page_id")
 
 
 def normalize_secret(raw: str, field_name: str) -> str:
@@ -55,12 +60,19 @@ def verify_token_hash(verify_token: str) -> str:
     return hashlib.sha256(verify_token.encode("utf-8")).hexdigest()
 
 
+_WEBHOOK_PATHS: dict[str, str] = {
+    "messenger": "/webhooks/messenger",
+    "zalo_oa": "/webhooks/zalo",
+}
+
+
 def build_webhook_url(public_origin: str, provider: str) -> str | None:
-    """Trả URL webhook công khai theo provider (`None` nếu không phải `messenger`)."""
-    if provider != "messenger":
+    """Trả URL webhook công khai theo provider (`None` nếu kênh không dùng webhook)."""
+    path = _WEBHOOK_PATHS.get(provider)
+    if path is None:
         return None
     origin = public_origin.strip().rstrip("/")
-    return f"{origin}/webhooks/messenger" if origin else "/webhooks/messenger"
+    return f"{origin}{path}" if origin else path
 
 
 def normalize_allowed_origins(raw: list[str]) -> list[str]:
