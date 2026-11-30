@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { channelApiErrorMessage, validateMessengerCreate, validateMessengerRotate } from "./form";
+import {
+  channelApiErrorMessage,
+  validateMessengerCreate,
+  validateMessengerRotate,
+  validateZaloCreate,
+  validateZaloRotate,
+} from "./form";
 
 describe("validateMessengerCreate", () => {
   const valid = {
@@ -118,5 +124,51 @@ describe("channelApiErrorMessage", () => {
 
   it("returns a safe Vietnamese fallback for unknown error codes", () => {
     expect(channelApiErrorMessage("unknown_error")).toBeTruthy();
+  });
+});
+
+describe("validateZaloCreate", () => {
+  const valid = {
+    oa_id: "3829104756001",
+    app_id: "9988776655",
+    oa_secret_key: "zalo_secret_key_123",
+    access_token: "zalo_access_token_123",
+    refresh_token: "zalo_refresh_token_123",
+  };
+
+  it("trims whitespace and accepts valid Zalo OA credentials", () => {
+    const res = validateZaloCreate({
+      oa_id: "  3829104756001  ",
+      app_id: " 9988776655 ",
+      oa_secret_key: "  zalo_secret_key_123 ",
+      access_token: " zalo_access_token_123 ",
+      refresh_token: " zalo_refresh_token_123 ",
+    });
+    expect(res).toEqual({ ok: true, data: valid });
+  });
+
+  it("rejects invalid oa_id, app_id, or short secrets", () => {
+    const badOa = validateZaloCreate({ ...valid, oa_id: "oa 123" });
+    expect(badOa.ok).toBe(false);
+    if (!badOa.ok) expect(badOa.fields.oa_id).toBeTruthy();
+
+    const shortToken = validateZaloCreate({ ...valid, access_token: "short" });
+    expect(shortToken.ok).toBe(false);
+    if (!shortToken.ok) expect(shortToken.fields.access_token).toBeTruthy();
+  });
+});
+
+describe("validateZaloRotate", () => {
+  it("requires at least one field and supports partial rotation", () => {
+    expect(validateZaloRotate({}).ok).toBe(false);
+
+    const partial = validateZaloRotate({
+      access_token: "  new_zalo_access_token_99  ",
+      refresh_token: "",
+    });
+    expect(partial).toEqual({
+      ok: true,
+      data: { access_token: "new_zalo_access_token_99" },
+    });
   });
 });
