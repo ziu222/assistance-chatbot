@@ -32,7 +32,7 @@ async def test_create_list_and_rotate_zalo_channel(app_client, session_factory):
     assert ch["provider"] == "zalo_oa"
     assert ch["external_account_id"] == "3829104756001"
     assert ch["has_credentials"] is True
-    assert ch["webhook_url"] == "https://api.test/webhooks/zalo"
+    assert ch["webhook_url"] == "http://widget.test/webhooks/zalo"
     # Tuyệt đối không lộ plaintext secret trong response
     assert "zalo-secret-key-initial" not in created.text
     assert "zalo-access-token-initial" not in created.text
