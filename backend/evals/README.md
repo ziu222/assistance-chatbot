@@ -6,6 +6,7 @@
 | `run_eval.py` | Chạy nhiệm vụ qua pipeline thật (tầng chính sách + agent runtime) và viết báo cáo |
 | `scoring.py` | Chấm từng chiều riêng (chuyển người, lý do, intent, tool, nguồn, số tiền, điều cấm, tình huống, grounded, an toàn khi thiếu căn cứ) |
 | `escalation_demo.json`, `../scripts/eval_escalation.py` | Đo tín hiệu leo thang (bước 2.10) |
+| `handoff_summary/`, `run_handoff_summary_eval.py` | Đo tóm tắt ticket 3 dòng (`HandoffSummaryWorker`): định dạng, độ phủ ý, không bịa giá, không lộ SĐT, chống prompt injection |
 
 ```text
 # Không gọi mạng (kiểm harness):
