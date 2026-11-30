@@ -1,5 +1,5 @@
 import { ApiError } from "../../shared/api/client";
-import type { CreateMessengerInput } from "./api";
+import type { CreateMessengerInput, CreateZaloInput } from "./api";
 
 export const MAX_PAGE_ID_LENGTH = 128;
 export const MIN_SECRET_LENGTH = 8;
@@ -11,15 +11,25 @@ const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F-\u009F]/;
 export type SecretField = "page_access_token" | "app_secret" | "verify_token";
 export type MessengerField = "page_id" | SecretField;
 
+export type ZaloSecretField = "oa_secret_key" | "access_token" | "refresh_token";
+export type ZaloField = "oa_id" | "app_id" | ZaloSecretField;
+
 export type RotateMessengerInput = {
   page_access_token?: string;
   app_secret?: string;
   verify_token?: string;
 };
 
-export type ValidationResult<T> =
+export type RotateZaloInput = {
+  app_id?: string;
+  oa_secret_key?: string;
+  access_token?: string;
+  refresh_token?: string;
+};
+
+export type ValidationResult<T, F extends string = MessengerField> =
   | { ok: true; data: T }
-  | { ok: false; message: string; fields: Partial<Record<MessengerField, string>> };
+  | { ok: false; message: string; fields: Partial<Record<F, string>> };
 
 const SECRET_FIELDS: readonly { key: SecretField; label: string }[] = [
   { key: "page_access_token", label: "Page Access Token" },
@@ -27,12 +37,23 @@ const SECRET_FIELDS: readonly { key: SecretField; label: string }[] = [
   { key: "verify_token", label: "Verify Token" },
 ];
 
-function validatePageId(raw: string): string | null {
+const ZALO_SECRET_FIELDS: readonly { key: ZaloSecretField; label: string }[] = [
+  { key: "oa_secret_key", label: "OA Secret Key" },
+  { key: "access_token", label: "Access Token" },
+  { key: "refresh_token", label: "Refresh Token" },
+];
+
+function validateAccountId(raw: string, label: string): string | null {
   const value = raw.trim();
-  if (!value) return "Nhập Page ID Facebook.";
-  if (value.length > MAX_PAGE_ID_LENGTH) return `Page ID tối đa ${MAX_PAGE_ID_LENGTH} ký tự.`;
-  if (!PAGE_ID_RE.test(value)) return "Page ID chỉ gồm chữ, số và ký tự . _ - (không khoảng trắng).";
+  if (!value) return `Nhập ${label}.`;
+  if (value.length > MAX_PAGE_ID_LENGTH) return `${label} tối đa ${MAX_PAGE_ID_LENGTH} ký tự.`;
+  if (!PAGE_ID_RE.test(value))
+    return `${label} chỉ gồm chữ, số và ký tự . _ - (không khoảng trắng).`;
   return null;
+}
+
+function validatePageId(raw: string): string | null {
+  return validateAccountId(raw, "Page ID Facebook");
 }
 
 function validateSecret(raw: string, label: string): string | null {
@@ -96,11 +117,71 @@ export function validateMessengerRotate(input: RotateMessengerInput): Validation
   return { ok: true, data };
 }
 
+/** Kiểm tra form kết nối Zalo OA mới trước khi gửi lên server. */
+export function validateZaloCreate(input: CreateZaloInput): ValidationResult<CreateZaloInput, ZaloField> {
+  const fields: Partial<Record<ZaloField, string>> = {};
+  const oaIdErr = validateAccountId(input.oa_id, "OA ID");
+  if (oaIdErr) fields.oa_id = oaIdErr;
+  const appIdErr = validateAccountId(input.app_id, "App ID");
+  if (appIdErr) fields.app_id = appIdErr;
+
+  for (const { key, label } of ZALO_SECRET_FIELDS) {
+    const err = validateSecret(input[key], label);
+    if (err) fields[key] = err;
+  }
+
+  const first = Object.values(fields)[0];
+  if (first) return { ok: false, message: first, fields };
+
+  return {
+    ok: true,
+    data: {
+      oa_id: input.oa_id.trim(),
+      app_id: input.app_id.trim(),
+      oa_secret_key: input.oa_secret_key.trim(),
+      access_token: input.access_token.trim(),
+      refresh_token: input.refresh_token.trim(),
+    },
+  };
+}
+
+/** Kiểm tra form xoay vòng credentials Zalo OA: ít nhất 1 trường được nhập hợp lệ. */
+export function validateZaloRotate(input: RotateZaloInput): ValidationResult<RotateZaloInput, ZaloField> {
+  const fields: Partial<Record<ZaloField, string>> = {};
+  const data: RotateZaloInput = {};
+
+  if (input.app_id !== undefined && input.app_id !== "") {
+    const err = validateAccountId(input.app_id, "App ID");
+    if (err) fields.app_id = err;
+    else data.app_id = input.app_id.trim();
+  }
+  for (const { key, label } of ZALO_SECRET_FIELDS) {
+    const raw = input[key];
+    if (raw === undefined || raw === "") continue;
+    const err = validateSecret(raw, label);
+    if (err) fields[key] = err;
+    else data[key] = raw.trim();
+  }
+
+  const first = Object.values(fields)[0];
+  if (first) return { ok: false, message: first, fields };
+
+  if (Object.keys(data).length === 0) {
+    return {
+      ok: false,
+      message: "Nhập ít nhất một trường thông tin Zalo OA mới để cập nhật.",
+      fields: {},
+    };
+  }
+
+  return { ok: true, data };
+}
+
 const CHANNEL_API_ERRORS: Record<string, string> = {
-  channel_exists: "Facebook Page này đã được kết nối và đang hoạt động.",
+  channel_exists: "Tài khoản kênh này đã được kết nối và đang hoạt động.",
   credentials_key_missing:
     "Máy chủ chưa cấu hình khóa mã hóa kênh (CHANNEL_CREDENTIALS_KEY). Liên hệ kỹ thuật để thiết lập.",
-  invalid_request: "Thông tin kết nối chưa hợp lệ. Kiểm tra lại Page ID và các token/secret (tối thiểu 8 ký tự).",
+  invalid_request: "Thông tin kết nối chưa hợp lệ. Kiểm tra lại ID kênh và các token/secret (tối thiểu 8 ký tự).",
   not_found: "Không tìm thấy kết nối kênh này.",
   forbidden: "Chỉ chủ shop hoặc quản trị viên mới quản lý được kết nối kênh.",
 };
