@@ -6,6 +6,7 @@ import {
   useOrderFlow,
   usePublishOrderFlow,
   useRestoreOrderFlow,
+  useSuggestOrderFlow,
   type OrderDestination,
   type OrderField,
   type OrderFlowConfig,
@@ -20,6 +21,11 @@ const CHANNELS: { id: string; label: string }[] = [
   { id: "zalo_oa", label: "Zalo OA" },
 ];
 
+const FILLED_LABELS: Partial<Record<keyof OrderFlowConfig, string>> = {
+  payment_methods: "Hình thức thanh toán",
+  payment_text: "Hướng dẫn thanh toán",
+};
+
 function FlowEditor({
   initial,
   currentNumber,
@@ -32,6 +38,24 @@ function FlowEditor({
   const [cfg, setCfg] = useState<OrderFlowConfig>(initial);
   const [formError, setFormError] = useState<string | null>(null);
   const publish = usePublishOrderFlow();
+  const suggest = useSuggestOrderFlow();
+  const [filledNote, setFilledNote] = useState<string | null>(null);
+
+  // Chỉ chép các trường máy đã điền vào bản nháp; phần chủ shop đang sửa dở giữ nguyên.
+  const prefill = () => {
+    suggest.mutate(undefined, {
+      onSuccess: ({ suggested, filled }) => {
+        if (filled.length === 0) {
+          setFilledNote("Chưa thấy thông tin thanh toán trong FAQ/Tài liệu đã duyệt.");
+          return;
+        }
+        setCfg((prev) => ({ ...prev, ...Object.fromEntries(filled.map((f) => [f, suggested[f]])) }));
+        setFilledNote(
+          `Đã điền: ${filled.map((f) => FILLED_LABELS[f] ?? f).join(", ")}. Kiểm tra lại rồi bấm "Phát hành phiên bản mới".`,
+        );
+      },
+    });
+  };
 
   const toggleField = (field: OrderField) => {
     setCfg((prev) => {
@@ -80,7 +104,18 @@ function FlowEditor({
           Cấu hình quy trình đặt hàng{" "}
           {currentNumber !== null ? <span className="badge approved">Bản #{currentNumber}</span> : <span className="badge">Chưa phát hành</span>}
         </h3>
+        {canManage && (
+          <button type="button" className="secondary" disabled={suggest.isPending} onClick={prefill}>
+            {suggest.isPending ? "Đang đọc FAQ/Tài liệu…" : "Điền sẵn từ FAQ/Tài liệu"}
+          </button>
+        )}
       </div>
+      {filledNote && <p role="status">{filledNote}</p>}
+      {suggest.isError && (
+        <p className="error" role="alert">
+          Không lấy được gợi ý. Thử lại sau.
+        </p>
+      )}
       <label className="row">
         <input
           type="checkbox"
