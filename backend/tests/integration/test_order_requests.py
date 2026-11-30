@@ -206,6 +206,43 @@ async def test_order_flow_api_publish_and_restore(app_client, session_factory):
     ).status_code == 404
 
 
+async def test_order_flow_suggest_fills_payment_from_approved_knowledge(
+    app_client, session_factory
+):
+    """§4.3: điền sẵn từ FAQ đã duyệt, câu chuyển khoản nguyên văn, không tự phát hành."""
+    from app.modules.knowledge.infrastructure.content import create_entry
+
+    bank = "Chuyển khoản trước vào STK 0123456789 Vietcombank, ghi SĐT đặt hàng."
+    client, ctx, *_ = await logged_in(
+        lambda: app_client("https://api.test"), session_factory, role="owner"
+    )
+    async with session_factory() as s, s.begin():
+        await create_entry(s, "faq", ctx.tenant_id, "Chuyển khoản?", bank, "approved")
+        await create_entry(s, "faq", ctx.tenant_id, "COD?", "Có nhận COD.", "draft")
+    await client.post(
+        "/api/v1/order-flow/releases", json={"destination": "product_link"}, headers=CSRF
+    )
+
+    r = await client.post("/api/v1/order-flow/suggest", headers=CSRF)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["suggested"]["payment_text"] == bank
+    assert body["suggested"]["payment_methods"] == ["bank_transfer"]  # FAQ nháp bị bỏ qua
+    assert body["suggested"]["destination"] == "product_link"  # giữ cấu hình hiện tại
+    assert body["filled"] == ["payment_methods", "payment_text"]
+    assert [x["type"] for x in body["sources"]] == ["faq"]
+    state = (await client.get("/api/v1/order-flow")).json()
+    assert state["current"] == 1 and len(state["releases"]) == 1
+    assert state["config"]["payment_text"] is None
+
+
+async def test_order_flow_suggest_requires_knowledge_manage(app_client, session_factory):
+    client, *_ = await logged_in(
+        lambda: app_client("https://api.test"), session_factory, role="agent"
+    )
+    assert (await client.post("/api/v1/order-flow/suggest", headers=CSRF)).status_code == 403
+
+
 async def test_product_link_destination_sends_the_catalog_link_without_staff(session_factory):
     """O4: website gửi link trang sản phẩm; khách tự đặt, không mở ticket, không hỏi SĐT."""
     from app.modules.knowledge.domain.catalog_csv import parse_catalog_csv
