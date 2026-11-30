@@ -25,6 +25,15 @@ class CreateMessengerIn(BaseModel):
     verify_token: str = Field(max_length=2048)
 
 
+class CreateZaloIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    oa_id: str = Field(max_length=256)
+    app_id: str = Field(max_length=256)
+    oa_secret_key: str = Field(max_length=2048)
+    access_token: str = Field(max_length=2048)
+    refresh_token: str = Field(max_length=2048)
+
+
 class CreateWebchatIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     allowed_origins: list[str] = Field(min_length=1, max_length=10)
@@ -38,6 +47,10 @@ class UpdateChannelIn(BaseModel):
     page_access_token: str | None = Field(default=None, max_length=2048)
     app_secret: str | None = Field(default=None, max_length=2048)
     verify_token: str | None = Field(default=None, max_length=2048)
+    app_id: str | None = Field(default=None, max_length=256)
+    oa_secret_key: str | None = Field(default=None, max_length=2048)
+    access_token: str | None = Field(default=None, max_length=2048)
+    refresh_token: str | None = Field(default=None, max_length=2048)
     allowed_origins: list[str] | None = Field(default=None, max_length=10)
     greeting: str | None = Field(default=None, max_length=300)
     privacy_url: str | None = Field(default=None, max_length=500)
@@ -136,6 +149,42 @@ async def create_messenger_channel(
     return JSONResponse(_channel_json(created, settings.public_origin), status_code=201)
 
 
+@router.post("/zalo", dependencies=[Csrf])
+async def create_zalo_channel(
+    body: CreateZaloIn, request: Request, actor: CurrentStaff
+) -> JSONResponse:
+    """Tạo kết nối Zalo OA mới với credentials được mã hóa trước khi lưu."""
+    tenant_id = _require(actor, "channels.manage")
+    settings = request.app.state.settings
+    try:
+        async with request.app.state.session_factory() as s, s.begin():
+            created = await repo.create_zalo_channel(
+                s,
+                tenant_id=tenant_id,
+                oa_id=body.oa_id,
+                app_id=body.app_id,
+                oa_secret_key=body.oa_secret_key,
+                access_token=body.access_token,
+                refresh_token=body.refresh_token,
+                credentials_key=settings.channel_credentials_key,
+            )
+    except InvalidChannelInput as exc:
+        raise ApiError(422, "invalid_request", str(exc)) from exc
+    except CredentialsKeyNotConfigured as exc:
+        raise ApiError(
+            503,
+            "credentials_key_missing",
+            "Channel credentials encryption key is not configured",
+        ) from exc
+    except repo.ChannelAlreadyExists as exc:
+        raise ApiError(
+            409,
+            "channel_exists",
+            "This Zalo OA is already connected and active",
+        ) from exc
+    return JSONResponse(_channel_json(created, settings.public_origin), status_code=201)
+
+
 @router.patch("/{connection_id}", dependencies=[Csrf])
 async def update_channel(
     connection_id: UUID,
@@ -156,6 +205,10 @@ async def update_channel(
                 page_access_token=body.page_access_token,
                 app_secret=body.app_secret,
                 verify_token=body.verify_token,
+                app_id=body.app_id,
+                oa_secret_key=body.oa_secret_key,
+                access_token=body.access_token,
+                refresh_token=body.refresh_token,
                 allowed_origins=body.allowed_origins,
                 greeting=body.greeting,
                 privacy_url=body.privacy_url,

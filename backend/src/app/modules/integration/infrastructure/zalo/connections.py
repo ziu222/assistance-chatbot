@@ -11,6 +11,7 @@ from app.shared.infrastructure.crypto import (
     CredentialsKeyNotConfigured,
     InvalidEncryptedPayload,
     decrypt_json,
+    encrypt_json,
 )
 
 log = logging.getLogger(__name__)
@@ -84,3 +85,47 @@ async def by_connection_id(
         )
     ).first()
     return _to_connection(row, credentials_key)
+
+
+async def update_tokens(
+    session: AsyncSession,
+    *,
+    tenant_id: UUID,
+    connection_id: UUID,
+    access_token: str,
+    refresh_token: str | None,
+    credentials_key: str,
+) -> bool:
+    """Cập nhật cặp token mới sau khi refresh OAuth v4 (khóa FOR UPDATE)."""
+    row = (
+        await session.execute(
+            text(
+                "SELECT credentials_encrypted FROM channel_connections "
+                "WHERE tenant_id = :t AND id = :id AND provider = 'zalo_oa' "
+                "FOR UPDATE"
+            ),
+            {"t": tenant_id, "id": connection_id},
+        )
+    ).first()
+    if row is None or not row.credentials_encrypted:
+        return False
+    try:
+        creds = decrypt_json(row.credentials_encrypted, credentials_key)
+    except (CredentialsKeyNotConfigured, InvalidEncryptedPayload):
+        log.warning(
+            "failed to decrypt zalo_oa credentials during token refresh",
+            extra={"connection_id": str(connection_id)},
+        )
+        return False
+    creds["access_token"] = access_token
+    if refresh_token:
+        creds["refresh_token"] = refresh_token
+    encrypted = encrypt_json(creds, credentials_key)
+    await session.execute(
+        text(
+            "UPDATE channel_connections SET credentials_encrypted = :cred "
+            "WHERE tenant_id = :t AND id = :id AND provider = 'zalo_oa'"
+        ),
+        {"cred": encrypted, "t": tenant_id, "id": connection_id},
+    )
+    return True
