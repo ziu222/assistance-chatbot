@@ -20,11 +20,16 @@ from app.modules.integration.infrastructure.messenger.connections import (
     MessengerConnection,
     by_connection_id,
 )
+from app.modules.integration.infrastructure.zalo import connections as zalo_connections
 from app.modules.outbound.domain.delivery import (
     MAX_DELIVERY_ATTEMPTS,
     ChannelSender,
     DeliveryOutcome,
     next_retry_delay,
+)
+from app.modules.outbound.infrastructure.zalo_sender import (
+    ZALO_TOKEN_EXPIRED_ERROR,
+    ZaloOASender,
 )
 from app.shared.infrastructure.crypto import (
     CredentialsKeyNotConfigured,
@@ -182,9 +187,71 @@ class DeliveryWorker:
                     },
                 )
 
+    async def _send_with_refresh(
+        self,
+        item: _ClaimedDelivery,
+        conn: MessengerConnection | zalo_connections.ZaloConnection,
+        sender: ChannelSender,
+    ) -> DeliveryOutcome:
+        token = (
+            conn.page_access_token
+            if isinstance(conn, MessengerConnection)
+            else conn.access_token
+        )
+        try:
+            outcome = await sender.send(
+                recipient_id=item.recipient_external_id,
+                text=item.content,
+                access_token=token,
+            )
+        except Exception as exc:
+            return DeliveryOutcome(ok=False, retryable=True, error=type(exc).__name__)
+
+        if (
+            isinstance(conn, zalo_connections.ZaloConnection)
+            and isinstance(sender, ZaloOASender)
+            and not outcome.ok
+            and outcome.error == ZALO_TOKEN_EXPIRED_ERROR
+            and conn.refresh_token
+        ):
+            refreshed = await sender.refresh_access_token(
+                app_id=conn.app_id,
+                secret_key=conn.oa_secret_key,
+                refresh_token=conn.refresh_token,
+            )
+            if refreshed is None:
+                return DeliveryOutcome(
+                    ok=False, retryable=False, error="zalo_token_refresh_failed"
+                )
+            async with self._factory() as s, s.begin():
+                await zalo_connections.update_tokens(
+                    s,
+                    tenant_id=item.tenant_id,
+                    connection_id=item.channel_connection_id,
+                    access_token=refreshed.access_token,
+                    refresh_token=refreshed.refresh_token,
+                    credentials_key=self._credentials_key,
+                )
+            try:
+                return await sender.send(
+                    recipient_id=item.recipient_external_id,
+                    text=item.content,
+                    access_token=refreshed.access_token,
+                )
+            except Exception as exc:
+                return DeliveryOutcome(ok=False, retryable=True, error=type(exc).__name__)
+
+        return outcome
+
     async def run_once(self) -> int:
         """Nhận tối đa `batch_size` bản ghi tới hạn, gọi HTTP ngoài transaction và lưu từng tin."""
-        claimed: list[tuple[_ClaimedDelivery, MessengerConnection | None, str | None]] = []
+        claimed: list[
+            tuple[
+                _ClaimedDelivery,
+                MessengerConnection | zalo_connections.ZaloConnection | None,
+                str | None,
+            ]
+        ] = []
         async with self._factory() as s, s.begin():
             rows = (
                 await s.execute(
@@ -194,7 +261,7 @@ class DeliveryWorker:
             ).all()
             for r in rows:
                 item = _ClaimedDelivery(*r)
-                conn: MessengerConnection | None = None
+                conn: MessengerConnection | zalo_connections.ZaloConnection | None = None
                 load_error: str | None = None
                 if item.provider == "messenger":
                     try:
@@ -205,6 +272,16 @@ class DeliveryWorker:
                         load_error = type(exc).__name__
                     else:
                         if conn is None or not conn.page_access_token:
+                            load_error = "connection_unavailable"
+                elif item.provider == "zalo_oa":
+                    try:
+                        conn = await zalo_connections.by_connection_id(
+                            s, item.tenant_id, item.channel_connection_id, self._credentials_key
+                        )
+                    except (CredentialsKeyNotConfigured, InvalidEncryptedPayload) as exc:
+                        load_error = type(exc).__name__
+                    else:
+                        if conn is None or not conn.access_token:
                             load_error = "connection_unavailable"
                 claimed.append((item, conn, load_error))
 
@@ -226,14 +303,7 @@ class DeliveryWorker:
                     error=load_error or "connection_unavailable",
                 )
             else:
-                try:
-                    outcome = await sender.send(
-                        recipient_id=item.recipient_external_id,
-                        text=item.content,
-                        access_token=conn.page_access_token,
-                    )
-                except Exception as exc:
-                    outcome = DeliveryOutcome(ok=False, retryable=True, error=type(exc).__name__)
+                outcome = await self._send_with_refresh(item, conn, sender)
             await self._persist_outcome(item, outcome)
 
         return len(claimed)
