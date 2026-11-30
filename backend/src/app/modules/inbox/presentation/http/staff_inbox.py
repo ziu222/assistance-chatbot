@@ -22,7 +22,7 @@ from app.modules.conversation.application.staff_conversation import (
 from app.modules.conversation.infrastructure.unit_of_work import SqlConversationUnitOfWork
 from app.modules.identity.domain.authorization import StaffActor, authorize
 from app.modules.identity.presentation.http.auth import Csrf, CurrentStaff
-from app.modules.inbox.infrastructure import queries
+from app.modules.inbox.infrastructure import lifecycle, queries
 from app.modules.integration.domain.normalization import (
     InvalidInboundMessage,
     normalize_text,
@@ -87,6 +87,30 @@ async def get_conversation(conversation_id: UUID, request: Request, actor: Curre
         row = await queries.get_conversation(s, ctx, conversation_id)
     if row is None:
         raise _not_found()
+    return queries.conversation_json(row)
+
+
+@router.post("/{conversation_id}/close", dependencies=[Csrf])
+async def close_conversation(conversation_id: UUID, request: Request, actor: CurrentStaff) -> dict:
+    ctx = _ctx(actor, "conversation.reply")
+    async with request.app.state.session_factory() as s, s.begin():
+        ok = await lifecycle.close_conversation(s, ctx, conversation_id)
+        if not ok:
+            raise _not_found()
+        row = await queries.get_conversation(s, ctx, conversation_id)
+    assert row is not None
+    return queries.conversation_json(row)
+
+
+@router.post("/{conversation_id}/reopen", dependencies=[Csrf])
+async def reopen_conversation(conversation_id: UUID, request: Request, actor: CurrentStaff) -> dict:
+    ctx = _ctx(actor, "conversation.reply")
+    async with request.app.state.session_factory() as s, s.begin():
+        ok = await lifecycle.reopen_conversation(s, ctx, conversation_id)
+        if not ok:
+            raise _not_found()
+        row = await queries.get_conversation(s, ctx, conversation_id)
+    assert row is not None
     return queries.conversation_json(row)
 
 
