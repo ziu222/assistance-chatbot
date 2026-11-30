@@ -91,6 +91,12 @@ Theo đúng mẫu `policy_releases` / `tenant_policy` (§12.4 thiết kế bư�
 - **Khi đang chạy (cần nền bước 4):** nhân viên xác nhận phiếu ⇒ ghi `learning_signals` loại `order_confirmed`, payload đã chiếu: những trường nhân viên đã bổ sung, trường nào bị bỏ trống, kênh nào. Không có nội dung khách. Gộp theo tuần thành gợi ý, ví dụ: "8/10 đơn tuần này nhân viên hỏi thêm giờ nhận hàng. Thêm `delivery_time` vào trường bắt buộc?" Chủ shop bấm duyệt thì tạo bản phát hành mới.
 - Mọi thay đổi đều có phiên bản và có thể quay lại, giống tri thức (ADR-0030).
 
+Đã implement (lúc thiết lập, bản không dùng LLM):
+
+- `POST /api/v1/order-flow/suggest` (quyền `knowledge.manage`) trả `{suggested, filled, sources}`: cấu hình hiện tại cộng phần thanh toán điền từ FAQ/tài liệu đã duyệt. Không phát hành.
+- Chỉ điền `payment_methods` (COD, chuyển khoản theo từ khóa) và `payment_text`. `payment_text` chép nguyên văn câu trả lời của shop, ưu tiên đoạn có chuyển khoản và FAQ trước tài liệu. Mục chủ shop đã gắn chủ đề khác "thanh toán" thì bỏ qua.
+- Chưa có: dùng trợ lý viết để điền các mục khác từ văn bản tự do.
+
 ## 5. Phiếu đặt hàng
 
 ### 5.1. Vòng đời
