@@ -60,6 +60,11 @@ _ALIAS_TO_CANONICAL: dict[str, str] = {
 }
 _SEP_RE = re.compile(r"[_/\-]+")
 _PAREN_RE = re.compile(r"\([^)]*\)")
+_SHEET_ERROR_RE = re.compile(r"^#[A-Z0-9/!?]+$", re.IGNORECASE)
+_CURRENCY_SUFFIX_RE = re.compile(r"[\s\u00a0]*(?:vn[dđ]|đồng|dong|[₫đd])$", re.IGNORECASE)
+_PLAIN_INT_RE = re.compile(r"^\d+$")
+_DOT_THOUSANDS_RE = re.compile(r"^\d{1,3}(?:\.\d{3})+$")
+_COMMA_THOUSANDS_RE = re.compile(r"^\d{1,3}(?:,\d{3})+$")
 
 
 class CatalogCsvError(ValueError):
@@ -117,9 +122,47 @@ def parse_url(value: str | None) -> str | None:
     return value
 
 
+def _is_sheet_error(value: str) -> bool:
+    return bool(_SHEET_ERROR_RE.fullmatch(value))
+
+
+def parse_price_vnd(value: str) -> int:
+    """Chuẩn hóa giá VND (`250.000`, `250,000đ`, `250.000 ₫`) về số nguyên không âm.
+
+    Chỉ bỏ dấu `.` hoặc `,` khi là phân nhóm ngàn (đúng 3 chữ số sau dấu); từ chối số thập phân
+    như `250.5` hoặc lỗi công thức Excel/Sheets (`#N/A`, `#REF!`).
+    """
+    raw = value.strip()
+    if not raw:
+        raise ValueError("price_vnd must be a whole number")
+    if _is_sheet_error(raw):
+        raise ValueError(f"price_vnd has spreadsheet error ({raw})")
+    cleaned = _CURRENCY_SUFFIX_RE.sub("", raw).strip().strip("\u00a0")
+    if cleaned.startswith("-"):
+        rest = cleaned[1:].strip()
+        if (
+            _PLAIN_INT_RE.fullmatch(rest)
+            or _DOT_THOUSANDS_RE.fullmatch(rest)
+            or _COMMA_THOUSANDS_RE.fullmatch(rest)
+        ):
+            raise ValueError("price_vnd must be >= 0")
+        raise ValueError("price_vnd must be a whole number")
+    if _PLAIN_INT_RE.fullmatch(cleaned):
+        return int(cleaned)
+    if _DOT_THOUSANDS_RE.fullmatch(cleaned):
+        return int(cleaned.replace(".", ""))
+    if _COMMA_THOUSANDS_RE.fullmatch(cleaned):
+        return int(cleaned.replace(",", ""))
+    raise ValueError("price_vnd must be a whole number")
+
+
 def _int(value: str, column: str, line: int, errors: list[str]) -> int | None:
+    raw = value.strip()
+    if _is_sheet_error(raw):
+        errors.append(f"line {line}: {column} has spreadsheet error ({raw})")
+        return None
     try:
-        number = int(value.strip())
+        number = int(raw)
     except ValueError:
         errors.append(f"line {line}: {column} must be a whole number")
         return None
@@ -127,6 +170,14 @@ def _int(value: str, column: str, line: int, errors: list[str]) -> int | None:
         errors.append(f"line {line}: {column} must be >= 0")
         return None
     return number
+
+
+def _price(value: str, line: int, errors: list[str]) -> int | None:
+    try:
+        return parse_price_vnd(value)
+    except ValueError as exc:
+        errors.append(f"line {line}: {exc}")
+        return None
 
 
 def parse_catalog_csv(content: str) -> list[ParsedItem]:
@@ -194,7 +245,7 @@ def parse_catalog_records(
             errors.append(f"line {line}: sku is required")
         if not name:
             errors.append(f"line {line}: name is required")
-        price = _int(cell(row, "price_vnd"), "price_vnd", line, errors)
+        price = _price(cell(row, "price_vnd"), line, errors)
         raw_stock = cell(row, "stock")
         stock = 0 if not raw_stock else _int(raw_stock, "stock", line, errors)
         if not sku or not name or price is None or stock is None:
