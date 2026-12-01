@@ -12,6 +12,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.modules.identity.domain.authorization import StaffActor, authorize
 from app.modules.identity.presentation.http.auth import Csrf, CurrentStaff
 from app.modules.knowledge.domain.catalog_csv import CatalogCsvError, parse_catalog_csv
+from app.modules.knowledge.domain.packs import (
+    StarterPack,
+    UnfilledPlaceholdersError,
+    get_pack,
+    load_packs,
+    render_pack,
+)
 from app.modules.knowledge.domain.releases import render_knowledge
 from app.modules.knowledge.domain.topics import TOPICS, effective_topics
 from app.modules.knowledge.infrastructure import content, releases
@@ -109,13 +116,20 @@ def _register(kind: content.Kind, path: str, names: tuple[str, str], create_mode
     @router.post(path, dependencies=[Csrf], name=f"create_{kind}")
     async def create(body: create_model, request: Request, actor: CurrentStaff) -> JSONResponse:
         tenant_id = _require(actor, "knowledge.manage")
-        async with request.app.state.session_factory() as s, s.begin():
-            entry = await content.create_entry(
-                s, kind, tenant_id, getattr(body, a), getattr(body, b), body.status, body.topics
-            )
-            await releases.publish_from_tables(
-                s, tenant_id, reason="manual_edit", created_by=actor.user_id
-            )
+        try:
+            async with request.app.state.session_factory() as s, s.begin():
+                entry = await content.create_entry(
+                    s, kind, tenant_id, getattr(body, a), getattr(body, b), body.status, body.topics
+                )
+                await releases.publish_from_tables(
+                    s, tenant_id, reason="manual_edit", created_by=actor.user_id
+                )
+        except UnfilledPlaceholdersError as exc:
+            raise ApiError(
+                422,
+                "unfilled_placeholders",
+                f"Còn biến giữ chỗ chưa điền: {', '.join(exc.placeholders)}",
+            ) from exc
         return JSONResponse(as_json(entry), status_code=201)
 
     @router.patch(path + "/{entry_id}", dependencies=[Csrf], name=f"update_{kind}")
@@ -123,22 +137,29 @@ def _register(kind: content.Kind, path: str, names: tuple[str, str], create_mode
         entry_id: UUID, body: patch_model, request: Request, actor: CurrentStaff
     ) -> dict:
         tenant_id = _require(actor, "knowledge.manage")
-        async with request.app.state.session_factory() as s, s.begin():
-            entry = await content.update_entry(
-                s,
-                kind,
-                tenant_id,
-                entry_id,
-                first=getattr(body, a),
-                second=getattr(body, b),
-                status=body.status,
-                topics=body.topics,
-                set_topics="topics" in body.model_fields_set,
-            )
-            if entry is not None:
-                await releases.publish_from_tables(
-                    s, tenant_id, reason="manual_edit", created_by=actor.user_id
+        try:
+            async with request.app.state.session_factory() as s, s.begin():
+                entry = await content.update_entry(
+                    s,
+                    kind,
+                    tenant_id,
+                    entry_id,
+                    first=getattr(body, a),
+                    second=getattr(body, b),
+                    status=body.status,
+                    topics=body.topics,
+                    set_topics="topics" in body.model_fields_set,
                 )
+                if entry is not None:
+                    await releases.publish_from_tables(
+                        s, tenant_id, reason="manual_edit", created_by=actor.user_id
+                    )
+        except UnfilledPlaceholdersError as exc:
+            raise ApiError(
+                422,
+                "unfilled_placeholders",
+                f"Còn biến giữ chỗ chưa điền: {', '.join(exc.placeholders)}",
+            ) from exc
         if entry is None:
             raise ApiError(404, "not_found", "Not found")
         return as_json(entry)
@@ -238,6 +259,76 @@ async def gaps(
             {"topic": topic, "label": TOPICS.get(topic, "khác"), "count": n} for topic, n in rows
         ]
     return {"days": days, "items": items}
+
+
+# ---------- gói kiến thức mẫu theo ngành hàng (Copy-on-Apply) ----------
+
+
+class ApplyPackIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    values: dict[str, Annotated[str, Field(max_length=500)]] = Field(default_factory=dict)
+    selected_keys: list[str] | None = None
+
+
+def _pack_json(pack: StarterPack) -> dict:
+    return {
+        "id": pack.id,
+        "name": pack.name,
+        "description": pack.description,
+        "placeholders": [
+            {"key": p.key, "label": p.label, "example": p.example} for p in pack.placeholders
+        ],
+        "faqs": [
+            {
+                "key": f.key,
+                "question": f.question,
+                "answer": f.answer,
+                "topics": list(f.topics),
+            }
+            for f in pack.faqs
+        ],
+    }
+
+
+def _faq_entry_json(e: content.Entry) -> dict:
+    return {
+        "id": str(e.id),
+        "question": e.first,
+        "answer": e.second,
+        "status": e.status,
+        "topics": e.topics,
+        "effective_topics": effective_topics(e.topics, f"{e.first} {e.second}"),
+        "created_at": e.created_at.isoformat(),
+        "updated_at": e.updated_at.isoformat(),
+    }
+
+
+@router.get("/knowledge/packs")
+async def list_starter_packs(actor: CurrentStaff) -> dict:
+    _require(actor, "knowledge.read")
+    return {"items": [_pack_json(p) for p in load_packs().values()]}
+
+
+@router.post("/knowledge/packs/{pack_id}/apply", dependencies=[Csrf])
+async def apply_starter_pack(
+    pack_id: str, body: ApplyPackIn, request: Request, actor: CurrentStaff
+) -> dict:
+    tenant_id = _require(actor, "knowledge.manage")
+    try:
+        pack = get_pack(pack_id)
+    except KeyError as exc:
+        raise ApiError(404, "not_found", "Pack not found") from exc
+    try:
+        rendered = render_pack(pack, body.values, body.selected_keys)
+    except ValueError as exc:
+        raise ApiError(422, "invalid_selection", str(exc)) from exc
+    async with request.app.state.session_factory() as s, s.begin():
+        created, skipped = await content.apply_starter_pack_faqs(s, tenant_id, rendered)
+    return {
+        "pack_id": pack.id,
+        "created": [_faq_entry_json(e) for e in created],
+        "skipped": skipped,
+    }
 
 
 # ---------- catalog ----------

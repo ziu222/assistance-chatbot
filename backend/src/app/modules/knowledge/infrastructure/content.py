@@ -1,5 +1,6 @@
 """FAQ đã duyệt và tài liệu nhỏ: CRUD theo tenant. Xóa = lưu trữ (nháp cũ còn trích nguồn tới)."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -7,6 +8,13 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.knowledge.domain.packs import (
+    RenderedFaq,
+    UnfilledPlaceholdersError,
+    find_unfilled_placeholders,
+)
+from app.modules.knowledge.domain.text import fold
 
 Kind = Literal["faq", "doc"]
 
@@ -45,6 +53,14 @@ async def list_entries(s: AsyncSession, kind: Kind, tenant_id: UUID) -> list[Ent
     return [Entry(*r) for r in rows]
 
 
+def _guard_approved_placeholders(first: str, second: str, status: str) -> None:
+    if status != "approved":
+        return
+    unfilled = find_unfilled_placeholders(first, second)
+    if unfilled:
+        raise UnfilledPlaceholdersError(unfilled)
+
+
 async def create_entry(
     s: AsyncSession,
     kind: Kind,
@@ -54,6 +70,7 @@ async def create_entry(
     status: str,
     topics: list[str] | None = None,
 ) -> Entry:
+    _guard_approved_placeholders(first, second, status)
     table, a, b = _sql(kind)
     row = (
         await s.execute(
@@ -81,6 +98,19 @@ async def update_entry(
     set_topics: bool = False,  # True ⇒ ghi `topics` (kể cả None = quay lại để hệ thống đoán)
 ) -> Entry | None:
     table, a, b = _sql(kind)
+    existing = (
+        await s.execute(
+            text(f"SELECT {a}, {b}, status FROM {table} WHERE tenant_id = :t AND id = :id"),
+            {"t": tenant_id, "id": entry_id},
+        )
+    ).first()
+    if existing is None:
+        return None
+    _guard_approved_placeholders(
+        existing[0] if first is None else first,
+        existing[1] if second is None else second,
+        existing[2] if status is None else status,
+    )
     row = (
         await s.execute(
             text(
@@ -104,6 +134,35 @@ async def update_entry(
         )
     ).first()
     return Entry(*row) if row else None
+
+
+async def apply_starter_pack_faqs(
+    s: AsyncSession, tenant_id: UUID, faqs: Sequence[RenderedFaq]
+) -> tuple[list[Entry], int]:
+    """Tạo FAQ nháp từ gói mẫu cho `tenant_id`, chống trùng theo câu hỏi chuẩn hóa.
+
+    Không tự phát hành: mọi mục đều ở trạng thái `draft` để chủ shop rà và duyệt.
+    """
+    existing = (
+        await s.execute(
+            text("SELECT question FROM faq_entries WHERE tenant_id = :t AND status <> 'archived'"),
+            {"t": tenant_id},
+        )
+    ).scalars()
+    seen = {fold(q) for q in existing}
+    created: list[Entry] = []
+    skipped = 0
+    for faq in faqs:
+        norm = fold(faq.question)
+        if norm in seen:
+            skipped += 1
+            continue
+        entry = await create_entry(
+            s, "faq", tenant_id, faq.question, faq.answer, "draft", list(faq.topics)
+        )
+        seen.add(norm)
+        created.append(entry)
+    return created, skipped
 
 
 async def list_knowledge_gaps(s: AsyncSession, tenant_id: UUID, days: int) -> list[tuple[str, int]]:

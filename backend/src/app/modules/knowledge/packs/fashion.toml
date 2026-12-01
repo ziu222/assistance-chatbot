@@ -1,0 +1,129 @@
+id = "fashion"
+name = "Thời trang & Phụ kiện"
+description = "Phù hợp shop quần áo, giày dép: phủ đủ chính sách cơ bản kèm tư vấn size, đổi size, bảo quản và đồng kiểm."
+
+[[placeholders]]
+key = "gio_mo_cua"
+label = "Giờ mở cửa"
+example = "9h00 - 21h00 hằng ngày"
+
+[[placeholders]]
+key = "phi_ship_noi_thanh"
+label = "Phí ship nội thành"
+example = "25.000đ"
+
+[[placeholders]]
+key = "phi_ship_tinh"
+label = "Phí ship ngoại thành / tỉnh"
+example = "35.000đ"
+
+[[placeholders]]
+key = "dieu_kien_freeship"
+label = "Điều kiện miễn phí ship"
+example = "đơn từ 500.000đ"
+
+[[placeholders]]
+key = "phuong_thuc_thanh_toan"
+label = "Hình thức thanh toán"
+example = "COD hoặc chuyển khoản trước"
+
+[[placeholders]]
+key = "so_ngay_doi_tra"
+label = "Thời hạn đổi size / đổi trả"
+example = "7 ngày kể từ khi nhận hàng"
+
+[[placeholders]]
+key = "chinh_sach_dong_kiem"
+label = "Chính sách kiểm hàng trước khi thanh toán"
+example = "khách được mở kiểm tra mẫu và size trước khi thanh toán, không hỗ trợ mặc thử"
+
+[[placeholders]]
+key = "huong_dan_bao_quan"
+label = "Hướng dẫn giặt và bảo quản"
+example = "giặt tay nước lạnh, lộn trái khi phơi, không dùng thuốc tẩy mạnh"
+
+[[placeholders]]
+key = "chinh_sach_bao_hanh"
+label = "Chính sách bảo hành đường may / phụ kiện"
+example = "hỗ trợ sửa lỗi đường may miễn phí trong 15 ngày"
+
+[[placeholders]]
+key = "chinh_sach_si"
+label = "Chính sách mua sỉ"
+example = "hỗ trợ giá sỉ khi lấy đủ ri hoặc số lượng lớn"
+
+[[placeholders]]
+key = "chuong_trinh_khuyen_mai"
+label = "Khuyến mãi hiện có"
+example = "mua combo giảm thêm theo chương trình tháng"
+
+[[placeholders]]
+key = "chinh_sach_hoa_don"
+label = "Chính sách hóa đơn VAT"
+example = "hỗ trợ xuất hóa đơn VAT điện tử theo yêu cầu"
+
+[[faqs]]
+key = "hours"
+question = "Shop mở cửa mấy giờ?"
+answer = "Dạ shop làm việc vào khung giờ {{gio_mo_cua}} ạ."
+topics = ["hours"]
+
+[[faqs]]
+key = "shipping"
+question = "Phí giao hàng bao nhiêu và có freeship không?"
+answer = "Dạ phí giao hàng nội thành là {{phi_ship_noi_thanh}}, giao đi tỉnh là {{phi_ship_tinh}}. Shop miễn phí giao hàng cho {{dieu_kien_freeship}} ạ."
+topics = ["shipping"]
+
+[[faqs]]
+key = "payment"
+question = "Shop nhận thanh toán COD hay chuyển khoản?"
+answer = "Dạ shop hỗ trợ {{phuong_thuc_thanh_toan}} ạ."
+topics = ["payment"]
+
+[[faqs]]
+key = "size_advice"
+question = "Làm sao chọn đúng size quần áo / giày?"
+answer = "Dạ anh/chị gửi giúp em chiều cao, cân nặng và form mặc mong muốn (ôm hay rộng thoải mái) để em kiểm tra bảng size phù hợp nhất ạ."
+topics = []
+
+[[faqs]]
+key = "size_exchange"
+question = "Mặc không vừa có được đổi size không?"
+answer = "Dạ shop hỗ trợ đổi size và đổi trả trong vòng {{so_ngay_doi_tra}} nếu sản phẩm còn nguyên tem mác, chưa giặt và chưa qua sử dụng ạ."
+topics = ["returns"]
+
+[[faqs]]
+key = "inspect_on_delivery"
+question = "Nhận hàng có được kiểm tra trước khi thanh toán không?"
+answer = "Dạ về đồng kiểm: {{chinh_sach_dong_kiem}} ạ."
+topics = ["shipping", "payment"]
+
+[[faqs]]
+key = "care_guide"
+question = "Giặt và bảo quản sản phẩm như thế nào để bền màu?"
+answer = "Dạ để giữ form và màu bền đẹp, anh/chị lưu ý: {{huong_dan_bao_quan}} ạ."
+topics = []
+
+[[faqs]]
+key = "warranty"
+question = "Sản phẩm có bảo hành đường may hay lỗi sản xuất không?"
+answer = "Dạ {{chinh_sach_bao_hanh}} ạ."
+topics = ["warranty"]
+
+[[faqs]]
+key = "wholesale"
+question = "Shop có bán sỉ thời trang không?"
+answer = "Dạ {{chinh_sach_si}}. Anh/chị nhắn mẫu và số lượng quan tâm để nhân viên tư vấn thêm ạ."
+topics = ["wholesale"]
+
+[[faqs]]
+key = "promo"
+question = "Shop đang có khuyến mãi gì không?"
+answer = "Dạ hiện shop đang áp dụng ưu đãi: {{chuong_trinh_khuyen_mai}} ạ."
+topics = ["promo"]
+
+[[faqs]]
+key = "invoice"
+question = "Shop có xuất hóa đơn VAT không?"
+answer = "Dạ {{chinh_sach_hoa_don}} ạ."
+topics = ["invoice"]

@@ -1,0 +1,135 @@
+id = "cosmetics"
+name = "Mỹ phẩm & Chăm sóc da"
+description = "Phù hợp shop mỹ phẩm: phủ đủ chính sách cơ bản kèm hạn sử dụng, tem chính hãng, tư vấn theo loại da và xử lý kích ứng."
+
+[[placeholders]]
+key = "gio_mo_cua"
+label = "Giờ mở cửa"
+example = "8h30 - 21h00 hằng ngày"
+
+[[placeholders]]
+key = "phi_ship_noi_thanh"
+label = "Phí ship nội thành"
+example = "25.000đ"
+
+[[placeholders]]
+key = "phi_ship_tinh"
+label = "Phí ship ngoại thành / tỉnh"
+example = "35.000đ"
+
+[[placeholders]]
+key = "dieu_kien_freeship"
+label = "Điều kiện miễn phí ship"
+example = "đơn từ 400.000đ"
+
+[[placeholders]]
+key = "phuong_thuc_thanh_toan"
+label = "Hình thức thanh toán"
+example = "COD hoặc chuyển khoản trước"
+
+[[placeholders]]
+key = "so_ngay_doi_tra"
+label = "Thời hạn đổi trả"
+example = "7 ngày kể từ khi nhận hàng"
+
+[[placeholders]]
+key = "cam_ket_chinh_hang"
+label = "Cam kết tem chính hãng / nguồn gốc"
+example = "hàng nhập khẩu chính ngạch, có tem phụ tiếng Việt và hóa đơn đầy đủ"
+
+[[placeholders]]
+key = "han_su_dung"
+label = "Thông tin hạn sử dụng chung"
+example = "hàng date mới, hạn sử dụng còn dài; khách nhắn tên sản phẩm để shop kiểm tra lô hiện tại"
+
+[[placeholders]]
+key = "chinh_sach_bao_hanh"
+label = "Chính sách xử lý hàng vỡ / lỗi vòi bơm"
+example = "đổi mới miễn phí nếu hàng bị vỡ, chảy hoặc lỗi vòi bơm khi có video khui hàng"
+
+[[placeholders]]
+key = "chinh_sach_si"
+label = "Chính sách sỉ / cộng tác viên"
+example = "hỗ trợ giá sỉ và CTV theo bảng chiết khấu riêng"
+
+[[placeholders]]
+key = "chuong_trinh_khuyen_mai"
+label = "Khuyến mãi hiện có"
+example = "tặng sample dùng thử cho đơn đủ điều kiện"
+
+[[placeholders]]
+key = "chinh_sach_hoa_don"
+label = "Chính sách xuất hóa đơn VAT"
+example = "hỗ trợ xuất hóa đơn VAT điện tử cho đơn hàng chính hãng"
+
+[[faqs]]
+key = "hours"
+question = "Shop mở cửa mấy giờ?"
+answer = "Dạ shop làm việc trong khung giờ {{gio_mo_cua}} ạ."
+topics = ["hours"]
+
+[[faqs]]
+key = "shipping"
+question = "Phí giao hàng và chính sách freeship như thế nào?"
+answer = "Dạ phí giao hàng nội thành là {{phi_ship_noi_thanh}}, giao đi tỉnh là {{phi_ship_tinh}}. Shop miễn phí giao hàng cho {{dieu_kien_freeship}} ạ."
+topics = ["shipping"]
+
+[[faqs]]
+key = "payment"
+question = "Shop có nhận COD hay chuyển khoản không?"
+answer = "Dạ shop hỗ trợ {{phuong_thuc_thanh_toan}} ạ."
+topics = ["payment"]
+
+[[faqs]]
+key = "authenticity"
+question = "Sản phẩm có chính hãng và có tem kiểm tra không?"
+answer = "Dạ {{cam_ket_chinh_hang}} ạ."
+topics = []
+
+[[faqs]]
+key = "expiry_date"
+question = "Hạn sử dụng sản phẩm còn lâu không?"
+answer = "Dạ {{han_su_dung}} ạ."
+topics = []
+
+[[faqs]]
+key = "skin_type_consult"
+question = "Da dầu / da khô / da nhạy cảm nên dùng sản phẩm nào?"
+answer = "Dạ anh/chị chia sẻ giúp em tình trạng da hiện tại và các sản phẩm đang dùng để nhân viên tư vấn lựa chọn phù hợp nhất ạ."
+topics = []
+
+[[faqs]]
+key = "irritation_warning"
+question = "Dùng sản phẩm bị kích ứng hoặc nổi mẩn thì xử lý thế nào?"
+answer = "Dạ nếu có dấu hiệu châm chích kéo dài, mẩn đỏ hoặc kích ứng, anh/chị ngưng sử dụng ngay và liên hệ bác sĩ da liễu nếu cần. Em xin phép chuyển nhân viên tư vấn hỗ trợ trực tiếp và kiểm tra đơn hàng cho anh/chị ạ."
+topics = ["returns"]
+
+[[faqs]]
+key = "returns"
+question = "Chính sách đổi trả mỹ phẩm của shop thế nào?"
+answer = "Dạ shop hỗ trợ đổi trả trong vòng {{so_ngay_doi_tra}} đối với sản phẩm còn nguyên seal, chưa mở nắp và có video khui hàng khi gặp lỗi giao nhầm hoặc hư hỏng ạ."
+topics = ["returns"]
+
+[[faqs]]
+key = "warranty"
+question = "Nếu hàng giao tới bị vỡ hoặc lỗi bao bì thì sao?"
+answer = "Dạ {{chinh_sach_bao_hanh}} ạ."
+topics = ["warranty"]
+
+[[faqs]]
+key = "wholesale"
+question = "Shop có bỏ sỉ hoặc tuyển CTV không?"
+answer = "Dạ {{chinh_sach_si}}. Anh/chị nhắn thông tin để nhân viên gửi chính sách chi tiết ạ."
+topics = ["wholesale"]
+
+[[faqs]]
+key = "promo"
+question = "Shop đang có khuyến mãi hay quà tặng gì không?"
+answer = "Dạ hiện shop đang có ưu đãi: {{chuong_trinh_khuyen_mai}} ạ."
+topics = ["promo"]
+
+[[faqs]]
+key = "invoice"
+question = "Shop có xuất hóa đơn VAT không?"
+answer = "Dạ {{chinh_sach_hoa_don}} ạ."
+topics = ["invoice"]
