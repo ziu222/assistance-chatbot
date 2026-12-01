@@ -27,6 +27,7 @@ import {
 } from "../../entities/knowledge/topics";
 import { SuggestPanel } from "../../features/suggest-writing/SuggestPanel";
 import { ApiError } from "../../shared/api/client";
+import { StarterPacksCard } from "./StarterPacksCard";
 
 const VND = new Intl.NumberFormat("vi-VN");
 
@@ -207,6 +208,16 @@ function ContentTab({
                     {e.topics === null && effective.length > 0 && <small className="muted">(tự đoán)</small>}
                     {canManage && (
                       <>
+                        {e.status === "draft" && (
+                          <button
+                            type="button"
+                            className="link"
+                            disabled={update.isPending}
+                            onClick={() => update.mutate({ id: e.id, status: "approved" })}
+                          >
+                            Duyệt
+                          </button>
+                        )}
                         <button type="button" className="link" onClick={() => setEditing(e.id)}>
                           Sửa
                         </button>
@@ -229,7 +240,11 @@ function ContentTab({
       </ul>
       {(update.isError || archive.isError || create.isError) && (
         <p className="error" role="alert">
-          Không lưu được thay đổi.
+          {update.error instanceof ApiError
+            ? update.error.message
+            : create.error instanceof ApiError
+              ? create.error.message
+              : "Không lưu được thay đổi."}
         </p>
       )}
       {canManage && (
@@ -687,6 +702,7 @@ export function KnowledgePage({ canManage }: { canManage: boolean }) {
       <h1>Kiến thức</h1>
       {!canManage && <p className="muted">Bạn chỉ có quyền xem.</p>}
       <QuickOnboardingCard canManage={canManage} />
+      <StarterPacksCard canManage={canManage} onApplied={() => setTab("faq")} />
       <CoverageCard canManage={canManage} onWrite={handleWriteGap} />
       <div role="tablist" className="tabs">
         {TABS.map((t) => (
