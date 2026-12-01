@@ -64,14 +64,26 @@ def _json(r: Any, *, full: bool) -> dict:
     }
 
 
-async def list_requests(s: AsyncSession, tenant_id: UUID, statuses: list[str]) -> list[dict]:
+async def list_requests(
+    s: AsyncSession,
+    tenant_id: UUID,
+    statuses: list[str],
+    *,
+    conversation_id: UUID | None = None,
+) -> list[dict]:
     # ponytail: tối đa 100 phiếu một trang; thêm cursor khi shop có hàng đợi dài hơn.
+    where = "WHERE o.tenant_id = :t AND o.status = ANY(:st)"
+    params: dict[str, Any] = {"t": tenant_id, "st": statuses}
+    if conversation_id is not None:
+        where += " AND o.conversation_id = :c"
+        params["c"] = conversation_id
     rows = await s.execute(
         text(
-            _SELECT + "WHERE o.tenant_id = :t AND o.status = ANY(:st) "
-            "ORDER BY (o.status = 'ready') DESC, COALESCE(o.ready_at, o.opened_at) LIMIT 100"
+            _SELECT
+            + where
+            + " ORDER BY (o.status = 'ready') DESC, COALESCE(o.ready_at, o.opened_at) LIMIT 100"
         ),
-        {"t": tenant_id, "st": statuses},
+        params,
     )
     return [_json(r, full=False) for r in rows]
 
