@@ -58,6 +58,25 @@ export type KnowledgeRelease = {
   eval_run_id: string | null;
   created_at: string;
 };
+export type PackPlaceholder = { key: string; label: string; example: string };
+export type PackFaq = { key: string; question: string; answer: string; topics: string[] };
+export type StarterPack = {
+  id: string;
+  name: string;
+  description: string;
+  placeholders: PackPlaceholder[];
+  faqs: PackFaq[];
+};
+export type ApplyPackInput = {
+  packId: string;
+  values: Record<string, string>;
+  selected_keys?: string[];
+};
+export type ApplyPackResult = {
+  pack_id: string;
+  created: FaqEntry[];
+  skipped: number;
+};
 
 const PATH: Record<Kind, string> = { faq: "/api/v1/knowledge/faqs", doc: "/api/v1/knowledge/docs" };
 const key = (kind: Kind) => ["knowledge", kind] as const;
@@ -165,6 +184,26 @@ export function useRestoreKnowledgeRelease() {
   return useMutation({
     mutationFn: (number: number) =>
       apiFetch<KnowledgeRelease>(`/api/v1/knowledge/releases/${number}/restore`, { method: "POST" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["knowledge"] }),
+  });
+}
+
+/** Danh sách gói kiến thức mẫu theo ngành hàng (Copy-on-Apply). */
+export const useStarterPacks = () =>
+  useQuery({
+    queryKey: ["knowledge", "packs"],
+    queryFn: () => apiFetch<{ items: StarterPack[] }>("/api/v1/knowledge/packs"),
+  });
+
+/** Áp dụng gói mẫu vào danh sách FAQ dưới dạng bản nháp (`draft`), không tự phát hành. */
+export function useApplyStarterPack() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ packId, values, selected_keys }: ApplyPackInput) =>
+      apiFetch<ApplyPackResult>(`/api/v1/knowledge/packs/${encodeURIComponent(packId)}/apply`, {
+        method: "POST",
+        body: selected_keys ? { values, selected_keys } : { values },
+      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["knowledge"] }),
   });
 }
