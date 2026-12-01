@@ -235,3 +235,42 @@ async def test_scheduler_syncs_each_due_source_once_per_interval(session_factory
     http, _ = fake_google(pem, [], status=403)
     assert await sync_due_sources(session_factory, creds, http, hour) == 2
     assert await sync_due_sources(session_factory, creds, http, hour) == 0
+
+
+async def test_sheets_sync_error_preserves_active_catalog_and_accepts_vietnamese_excel_format(
+    session_factory,
+):
+    t = await tenant(session_factory)
+    creds, pem = service_account()
+    async with session_factory() as s, s.begin():
+        await save_source_config(s, t, "sheets", {"spreadsheet_id": SHEET_ID, "range": "A:G"})
+
+    vn_rows = [
+        ["Mã SP", "Tên sản phẩm", "Giá bán (VNĐ)", "Tồn kho"],
+        ["VN-1", "Áo sơ mi", "250.000 ₫", "8"],
+        ["VN-2", "Quần âu", "350,000đ", "4"],
+        ["", "", "", ""],
+    ]
+    http, _ = fake_google(pem, vn_rows)
+    status, result = await sync_sheets(session_factory, t, creds, http)
+    assert status == "ok" and result.created == 2
+    assert [
+        (sku, price, active) for sku, _, price, active, _ in await items(session_factory, t)
+    ] == [
+        ("VN-1", 250000, True),
+        ("VN-2", 350000, True),
+    ]
+
+    broken_rows = [
+        ["Mã SP", "Tên sản phẩm", "Giá bán (VNĐ)", "Tồn kho"],
+        ["VN-1", "Áo sơ mi", "#REF!", "8"],
+    ]
+    http, _ = fake_google(pem, broken_rows)
+    status, result = await sync_sheets(session_factory, t, creds, http)
+    assert status == "failed"
+    assert any("line 2:" in err and "#REF!" in err for err in result.errors)
+    # Sync lỗi không được tắt catalog đang chạy.
+    assert [(sku, active) for sku, _, _, active, _ in await items(session_factory, t)] == [
+        ("VN-1", True),
+        ("VN-2", True),
+    ]
