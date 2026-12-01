@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.modules.identity.domain.authorization import StaffActor, authorize
 from app.modules.identity.presentation.http.auth import Csrf, CurrentStaff
 from app.modules.knowledge.domain.catalog_csv import CatalogCsvError, parse_catalog_csv
+from app.modules.knowledge.domain.packs import UnfilledPlaceholdersError
 from app.modules.knowledge.domain.releases import render_knowledge
 from app.modules.knowledge.domain.topics import TOPICS, effective_topics
 from app.modules.knowledge.infrastructure import content, releases
@@ -109,13 +110,20 @@ def _register(kind: content.Kind, path: str, names: tuple[str, str], create_mode
     @router.post(path, dependencies=[Csrf], name=f"create_{kind}")
     async def create(body: create_model, request: Request, actor: CurrentStaff) -> JSONResponse:
         tenant_id = _require(actor, "knowledge.manage")
-        async with request.app.state.session_factory() as s, s.begin():
-            entry = await content.create_entry(
-                s, kind, tenant_id, getattr(body, a), getattr(body, b), body.status, body.topics
-            )
-            await releases.publish_from_tables(
-                s, tenant_id, reason="manual_edit", created_by=actor.user_id
-            )
+        try:
+            async with request.app.state.session_factory() as s, s.begin():
+                entry = await content.create_entry(
+                    s, kind, tenant_id, getattr(body, a), getattr(body, b), body.status, body.topics
+                )
+                await releases.publish_from_tables(
+                    s, tenant_id, reason="manual_edit", created_by=actor.user_id
+                )
+        except UnfilledPlaceholdersError as exc:
+            raise ApiError(
+                422,
+                "unfilled_placeholders",
+                f"Còn biến giữ chỗ chưa điền: {', '.join(exc.placeholders)}",
+            ) from exc
         return JSONResponse(as_json(entry), status_code=201)
 
     @router.patch(path + "/{entry_id}", dependencies=[Csrf], name=f"update_{kind}")
@@ -123,22 +131,29 @@ def _register(kind: content.Kind, path: str, names: tuple[str, str], create_mode
         entry_id: UUID, body: patch_model, request: Request, actor: CurrentStaff
     ) -> dict:
         tenant_id = _require(actor, "knowledge.manage")
-        async with request.app.state.session_factory() as s, s.begin():
-            entry = await content.update_entry(
-                s,
-                kind,
-                tenant_id,
-                entry_id,
-                first=getattr(body, a),
-                second=getattr(body, b),
-                status=body.status,
-                topics=body.topics,
-                set_topics="topics" in body.model_fields_set,
-            )
-            if entry is not None:
-                await releases.publish_from_tables(
-                    s, tenant_id, reason="manual_edit", created_by=actor.user_id
+        try:
+            async with request.app.state.session_factory() as s, s.begin():
+                entry = await content.update_entry(
+                    s,
+                    kind,
+                    tenant_id,
+                    entry_id,
+                    first=getattr(body, a),
+                    second=getattr(body, b),
+                    status=body.status,
+                    topics=body.topics,
+                    set_topics="topics" in body.model_fields_set,
                 )
+                if entry is not None:
+                    await releases.publish_from_tables(
+                        s, tenant_id, reason="manual_edit", created_by=actor.user_id
+                    )
+        except UnfilledPlaceholdersError as exc:
+            raise ApiError(
+                422,
+                "unfilled_placeholders",
+                f"Còn biến giữ chỗ chưa điền: {', '.join(exc.placeholders)}",
+            ) from exc
         if entry is None:
             raise ApiError(404, "not_found", "Not found")
         return as_json(entry)

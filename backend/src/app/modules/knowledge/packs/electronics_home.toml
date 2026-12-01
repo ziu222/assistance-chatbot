@@ -1,0 +1,123 @@
+id = "electronics_home"
+name = "Điện tử & Gia dụng"
+description = "Phù hợp shop đồ điện tử, phụ kiện công nghệ, gia dụng: phủ đủ chính sách cơ bản kèm bảo hành, xử lý lỗi kỹ thuật, hướng dẫn sử dụng và VAT."
+
+[[placeholders]]
+key = "gio_mo_cua"
+label = "Giờ mở cửa"
+example = "8h30 - 21h00 từ Thứ 2 đến Chủ nhật"
+
+[[placeholders]]
+key = "phi_ship_noi_thanh"
+label = "Phí ship nội thành"
+example = "30.000đ"
+
+[[placeholders]]
+key = "phi_ship_tinh"
+label = "Phí ship ngoại thành / tỉnh"
+example = "45.000đ"
+
+[[placeholders]]
+key = "dieu_kien_freeship"
+label = "Điều kiện miễn phí ship"
+example = "đơn từ 1.000.000đ"
+
+[[placeholders]]
+key = "phuong_thuc_thanh_toan"
+label = "Hình thức thanh toán"
+example = "COD, chuyển khoản hoặc thanh toán thẻ"
+
+[[placeholders]]
+key = "so_ngay_doi_tra"
+label = "Thời hạn 1 đổi 1 / đổi trả"
+example = "7 ngày nếu phát sinh lỗi từ nhà sản xuất"
+
+[[placeholders]]
+key = "chinh_sach_bao_hanh"
+label = "Chính sách bảo hành"
+example = "bảo hành chính hãng 12 tháng theo tem hoặc số serial"
+
+[[placeholders]]
+key = "quy_trinh_ky_thuat"
+label = "Quy trình tiếp nhận lỗi kỹ thuật"
+example = "khách gửi mô tả lỗi kèm ảnh/video và số serial để kỹ thuật viên kiểm tra từ xa hoặc hướng dẫn gửi bảo hành"
+
+[[placeholders]]
+key = "huong_dan_su_dung"
+label = "Tài liệu hướng dẫn sử dụng"
+example = "mỗi sản phẩm đều kèm sách hướng dẫn tiếng Việt và video lắp đặt"
+
+[[placeholders]]
+key = "chinh_sach_si"
+label = "Chính sách mua sỉ / dự án"
+example = "có báo giá riêng cho đơn doanh nghiệp và đại lý"
+
+[[placeholders]]
+key = "chuong_trinh_khuyen_mai"
+label = "Khuyến mãi hiện có"
+example = "tặng kèm phụ kiện hoặc voucher theo từng dòng sản phẩm"
+
+[[placeholders]]
+key = "chinh_sach_hoa_don"
+label = "Chính sách xuất hóa đơn VAT"
+example = "xuất hóa đơn VAT điện tử đầy đủ, gửi qua email sau khi giao hàng thành công"
+
+[[faqs]]
+key = "hours"
+question = "Shop làm việc khung giờ nào?"
+answer = "Dạ shop làm việc vào khung giờ {{gio_mo_cua}} ạ."
+topics = ["hours"]
+
+[[faqs]]
+key = "shipping"
+question = "Phí vận chuyển và điều kiện miễn phí giao hàng là gì?"
+answer = "Dạ phí giao hàng nội thành là {{phi_ship_noi_thanh}}, giao đi tỉnh là {{phi_ship_tinh}}. Shop miễn phí giao hàng cho {{dieu_kien_freeship}} ạ."
+topics = ["shipping"]
+
+[[faqs]]
+key = "payment"
+question = "Shop hỗ trợ hình thức thanh toán nào?"
+answer = "Dạ shop hỗ trợ {{phuong_thuc_thanh_toan}} ạ."
+topics = ["payment"]
+
+[[faqs]]
+key = "warranty"
+question = "Chính sách bảo hành sản phẩm như thế nào?"
+answer = "Dạ về bảo hành: {{chinh_sach_bao_hanh}} ạ."
+topics = ["warranty"]
+
+[[faqs]]
+key = "returns"
+question = "Sản phẩm lỗi có được đổi mới không?"
+answer = "Dạ shop hỗ trợ đổi trả trong vòng {{so_ngay_doi_tra}} nếu sản phẩm còn đầy đủ hộp, phụ kiện và không có dấu hiệu rơi vỡ, vào nước ạ."
+topics = ["returns"]
+
+[[faqs]]
+key = "tech_support"
+question = "Sản phẩm gặp lỗi kỹ thuật hoặc không hoạt động thì xử lý thế nào?"
+answer = "Dạ anh/chị yên tâm, {{quy_trinh_ky_thuat}}. Em sẽ chuyển kỹ thuật viên hỗ trợ ngay cho anh/chị ạ."
+topics = ["warranty"]
+
+[[faqs]]
+key = "user_manual"
+question = "Sản phẩm có hướng dẫn sử dụng tiếng Việt không?"
+answer = "Dạ {{huong_dan_su_dung}} ạ."
+topics = []
+
+[[faqs]]
+key = "wholesale"
+question = "Shop có cung cấp số lượng lớn cho công ty / đại lý không?"
+answer = "Dạ {{chinh_sach_si}}. Anh/chị nhắn danh mục sản phẩm và số lượng để nhân viên lập báo giá ạ."
+topics = ["wholesale"]
+
+[[faqs]]
+key = "promo"
+question = "Hiện tại shop có ưu đãi gì không?"
+answer = "Dạ hiện shop đang áp dụng ưu đãi: {{chuong_trinh_khuyen_mai}} ạ."
+topics = ["promo"]
+
+[[faqs]]
+key = "invoice"
+question = "Shop có xuất hóa đơn VAT cho công ty không?"
+answer = "Dạ {{chinh_sach_hoa_don}} ạ."
+topics = ["invoice"]

@@ -1,0 +1,123 @@
+id = "general_retail"
+name = "Bán lẻ tổng quát"
+description = "Bộ câu hỏi nền tảng phủ đủ 8 chủ đề chính sách và quy trình đặt hàng cơ bản cho shop bán lẻ."
+
+[[placeholders]]
+key = "gio_mo_cua"
+label = "Giờ mở cửa"
+example = "8h30 - 21h30 từ Thứ 2 đến Chủ nhật"
+
+[[placeholders]]
+key = "phi_ship_noi_thanh"
+label = "Phí ship nội thành"
+example = "25.000đ"
+
+[[placeholders]]
+key = "phi_ship_tinh"
+label = "Phí ship ngoại thành / tỉnh"
+example = "35.000đ"
+
+[[placeholders]]
+key = "dieu_kien_freeship"
+label = "Điều kiện miễn phí ship"
+example = "đơn từ 500.000đ"
+
+[[placeholders]]
+key = "thoi_gian_giao"
+label = "Thời gian giao hàng dự kiến"
+example = "1-2 ngày nội thành, 3-4 ngày tỉnh"
+
+[[placeholders]]
+key = "phuong_thuc_thanh_toan"
+label = "Hình thức thanh toán"
+example = "COD khi nhận hàng hoặc chuyển khoản trước"
+
+[[placeholders]]
+key = "so_ngay_doi_tra"
+label = "Thời hạn đổi trả"
+example = "7 ngày kể từ khi nhận hàng"
+
+[[placeholders]]
+key = "dieu_kien_doi_tra"
+label = "Điều kiện đổi trả"
+example = "còn nguyên tem mác, chưa qua sử dụng"
+
+[[placeholders]]
+key = "chinh_sach_bao_hanh"
+label = "Chính sách bảo hành"
+example = "bảo hành lỗi nhà sản xuất trong 30 ngày"
+
+[[placeholders]]
+key = "chinh_sach_si"
+label = "Chính sách mua sỉ"
+example = "áp dụng giá sỉ từ 10 sản phẩm trở lên"
+
+[[placeholders]]
+key = "chuong_trinh_khuyen_mai"
+label = "Chương trình khuyến mãi hiện có"
+example = "giảm 5% cho đơn hàng đầu tiên"
+
+[[placeholders]]
+key = "chinh_sach_hoa_don"
+label = "Chính sách xuất hóa đơn VAT"
+example = "shop hỗ trợ xuất hóa đơn VAT điện tử khi khách cung cấp thông tin công ty"
+
+[[faqs]]
+key = "hours"
+question = "Shop mở cửa mấy giờ?"
+answer = "Dạ shop làm việc vào khung giờ {{gio_mo_cua}}. Ngoài giờ này anh/chị cứ để lại tin nhắn, shop sẽ phản hồi sớm nhất khi mở cửa ạ."
+topics = ["hours"]
+
+[[faqs]]
+key = "shipping_fee"
+question = "Phí giao hàng bao nhiêu và có freeship không?"
+answer = "Dạ phí giao hàng nội thành là {{phi_ship_noi_thanh}}, giao đi tỉnh là {{phi_ship_tinh}}. Shop miễn phí giao hàng cho {{dieu_kien_freeship}} ạ."
+topics = ["shipping"]
+
+[[faqs]]
+key = "shipping_time"
+question = "Giao hàng mất bao lâu?"
+answer = "Dạ thời gian giao hàng dự kiến là {{thoi_gian_giao}} tính từ khi đơn được xác nhận ạ."
+topics = ["shipping"]
+
+[[faqs]]
+key = "payment"
+question = "Shop nhận những hình thức thanh toán nào?"
+answer = "Dạ shop hỗ trợ {{phuong_thuc_thanh_toan}} ạ."
+topics = ["payment"]
+
+[[faqs]]
+key = "returns"
+question = "Chính sách đổi trả hàng của shop như thế nào?"
+answer = "Dạ shop hỗ trợ đổi trả trong vòng {{so_ngay_doi_tra}} với điều kiện sản phẩm {{dieu_kien_doi_tra}} ạ."
+topics = ["returns"]
+
+[[faqs]]
+key = "warranty"
+question = "Sản phẩm có được bảo hành không?"
+answer = "Dạ về bảo hành: {{chinh_sach_bao_hanh}}. Nếu sản phẩm gặp vấn đề anh/chị cứ nhắn kèm ảnh/video để nhân viên hỗ trợ ngay ạ."
+topics = ["warranty"]
+
+[[faqs]]
+key = "wholesale"
+question = "Shop có bán sỉ hoặc chiết khấu số lượng lớn không?"
+answer = "Dạ về mua sỉ: {{chinh_sach_si}}. Anh/chị nhắn số lượng dự kiến để nhân viên báo giá chi tiết ạ."
+topics = ["wholesale"]
+
+[[faqs]]
+key = "promo"
+question = "Hiện tại shop có chương trình khuyến mãi hay mã giảm giá nào không?"
+answer = "Dạ hiện tại shop đang có ưu đãi: {{chuong_trinh_khuyen_mai}} ạ."
+topics = ["promo"]
+
+[[faqs]]
+key = "invoice"
+question = "Shop có xuất hóa đơn đỏ / VAT không?"
+answer = "Dạ {{chinh_sach_hoa_don}} ạ."
+topics = ["invoice"]
+
+[[faqs]]
+key = "how_to_order"
+question = "Cách đặt hàng tại shop như thế nào?"
+answer = "Dạ anh/chị chỉ cần chọn sản phẩm, phân loại và số lượng muốn mua, sau đó gửi tên, số điện thoại và địa chỉ nhận hàng để shop ghi nhận và xác nhận đơn ạ."
+topics = []

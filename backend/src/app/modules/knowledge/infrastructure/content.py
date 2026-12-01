@@ -8,6 +8,8 @@ from uuid import UUID, uuid4
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.knowledge.domain.packs import UnfilledPlaceholdersError, find_unfilled_placeholders
+
 Kind = Literal["faq", "doc"]
 
 # Tên bảng/cột cố định theo loại; không bao giờ lấy từ input.
@@ -45,6 +47,14 @@ async def list_entries(s: AsyncSession, kind: Kind, tenant_id: UUID) -> list[Ent
     return [Entry(*r) for r in rows]
 
 
+def _guard_approved_placeholders(first: str, second: str, status: str) -> None:
+    if status != "approved":
+        return
+    unfilled = find_unfilled_placeholders(first, second)
+    if unfilled:
+        raise UnfilledPlaceholdersError(unfilled)
+
+
 async def create_entry(
     s: AsyncSession,
     kind: Kind,
@@ -54,6 +64,7 @@ async def create_entry(
     status: str,
     topics: list[str] | None = None,
 ) -> Entry:
+    _guard_approved_placeholders(first, second, status)
     table, a, b = _sql(kind)
     row = (
         await s.execute(
@@ -81,6 +92,19 @@ async def update_entry(
     set_topics: bool = False,  # True ⇒ ghi `topics` (kể cả None = quay lại để hệ thống đoán)
 ) -> Entry | None:
     table, a, b = _sql(kind)
+    existing = (
+        await s.execute(
+            text(f"SELECT {a}, {b}, status FROM {table} WHERE tenant_id = :t AND id = :id"),
+            {"t": tenant_id, "id": entry_id},
+        )
+    ).first()
+    if existing is None:
+        return None
+    _guard_approved_placeholders(
+        existing[0] if first is None else first,
+        existing[1] if second is None else second,
+        existing[2] if status is None else status,
+    )
     row = (
         await s.execute(
             text(
