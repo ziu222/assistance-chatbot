@@ -14,6 +14,7 @@ import { visiblePending, type DeliveryStatus, type PendingReply } from "../../en
 import { useMarkRead } from "../../features/mark-conversation-read/useMarkRead";
 import { Composer } from "../../features/send-message/Composer";
 import { formatTime } from "../../shared/lib/format";
+import { ConversationOrderBanner } from "./ConversationOrderBanner";
 
 const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
   pending: "Đang chuyển…",
@@ -124,6 +125,7 @@ export function ConversationWorkspace({
           </button>
         )}
       </header>
+      <ConversationOrderBanner key={conversationId} conversationId={conversationId} />
       {canManage && confirmErase && (
         <div className="window-banner expiring" role="region" aria-label="Xác nhận xóa dữ liệu cá nhân">
           <div className="row">
