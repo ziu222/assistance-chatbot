@@ -240,10 +240,10 @@ function ContentTab({
       </ul>
       {(update.isError || archive.isError || create.isError) && (
         <p className="error" role="alert">
-          {update.error instanceof ApiError
-            ? update.error.message
-            : create.error instanceof ApiError
-              ? create.error.message
+          {update.error instanceof ApiError && update.error.code === "unfilled_placeholders"
+            ? (update.error.detailMessage ?? "Còn biến giữ chỗ chưa điền. Hãy sửa trước khi duyệt.")
+            : create.error instanceof ApiError && create.error.code === "unfilled_placeholders"
+              ? (create.error.detailMessage ?? "Còn biến giữ chỗ chưa điền. Hãy sửa trước khi duyệt.")
               : "Không lưu được thay đổi."}
         </p>
       )}

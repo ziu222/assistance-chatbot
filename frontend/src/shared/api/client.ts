@@ -7,6 +7,7 @@ export class ApiError extends Error {
     readonly code: string,
     readonly retryAfter?: number,
     readonly details?: string[],
+    readonly detailMessage?: string,
   ) {
     super(code);
   }
@@ -30,15 +31,23 @@ export async function apiFetch<T>(path: string, init: Init = {}): Promise<T> {
   if (!res.ok) {
     let code = `http_${res.status}`;
     let details: string[] | undefined;
+    let detailMessage: string | undefined;
     try {
       const err = (await res.json()).error;
       code = err?.code ?? code;
       details = err?.details;
+      detailMessage = typeof err?.message === "string" ? err.message : undefined;
     } catch {
       /* không phải JSON */
     }
     const retry = Number(res.headers.get("Retry-After"));
-    throw new ApiError(res.status, code, Number.isFinite(retry) && retry > 0 ? retry : undefined, details);
+    throw new ApiError(
+      res.status,
+      code,
+      Number.isFinite(retry) && retry > 0 ? retry : undefined,
+      details,
+      detailMessage,
+    );
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
