@@ -1,6 +1,7 @@
 """Nhân viên xử lý phiếu đặt hàng (thiết kế 03 O3): danh sách, sửa, xác nhận, hủy, hết hạn."""
 
 import json
+from uuid import uuid4
 
 from sqlalchemy import text
 
@@ -191,3 +192,69 @@ async def test_link_requests_left_ready_also_expire(app_client, session_factory)
             await s.execute(text("SELECT status FROM order_requests WHERE id = :id"), {"id": rid})
         ).scalar_one()
     assert status == "expired"
+
+
+async def test_list_filters_by_conversation_id_and_isolates_tenants(app_client, session_factory):
+    client, ctx, conv1, rid1 = await shop_with_request(app_client, session_factory)
+    async with session_factory() as s:
+        conn_id = (
+            await s.execute(
+                text("SELECT id FROM channel_connections WHERE tenant_id = :t"),
+                {"t": ctx.tenant_id},
+            )
+        ).scalar_one()
+        item_id = (
+            await s.execute(
+                text("SELECT id FROM catalog_items WHERE tenant_id = :t"), {"t": ctx.tenant_id}
+            )
+        ).scalar_one()
+        flow = await current_flow(s, ctx.tenant_id)
+
+    conv2 = (
+        await inbound(session_factory, ctx, conn_id, "cho em đặt thêm áo", "v2")
+    ).conversation_id
+    conv_empty = (
+        await inbound(session_factory, ctx, conn_id, "shop ở đâu ạ", "v3")
+    ).conversation_id
+    async with session_factory() as s, s.begin():
+        req2 = OrderRequest(
+            id=None,
+            items=[
+                {
+                    "catalog_item_id": str(item_id),
+                    "sku": "AK-02",
+                    "name": "Áo khoác gió",
+                    "unit_price_vnd": 350000,
+                    "options": ["M đen"],
+                    "needs_variant": False,
+                    "variant": "M đen",
+                    "quantity": 2,
+                }
+            ],
+            customer={"name": "Minh", "phone": PHONE},
+            unverified=["name"],
+            missing=["address"],
+        )
+        rid2 = await save_request(
+            s, ctx.tenant_id, conv2, flow_release_id=flow.id, channel="webchat", req=req2
+        )
+
+    r1 = (await client.get(f"/api/v1/order-requests?conversation_id={conv1}")).json()["items"]
+    assert [i["id"] for i in r1] == [str(rid1)]
+
+    r2 = (await client.get(f"/api/v1/order-requests?conversation_id={conv2}")).json()["items"]
+    assert [i["id"] for i in r2] == [str(rid2)]
+
+    assert (await client.get(f"/api/v1/order-requests?conversation_id={conv_empty}")).json()[
+        "items"
+    ] == []
+    assert (await client.get(f"/api/v1/order-requests?conversation_id={uuid4()}")).json()[
+        "items"
+    ] == []
+
+    other, *_ = await logged_in(
+        lambda: app_client("https://api.test"), session_factory, role="agent"
+    )
+    assert (await other.get(f"/api/v1/order-requests?conversation_id={conv1}")).json()[
+        "items"
+    ] == []
