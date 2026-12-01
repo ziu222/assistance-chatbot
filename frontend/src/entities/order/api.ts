@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../../shared/api/client";
+import { pickOpenOrderRequest } from "./form";
 
 export type OrderItem = {
   sku: string;
@@ -131,6 +132,21 @@ const key = ["order-requests"] as const;
 
 export const useOrderRequests = () =>
   useQuery({ queryKey: key, queryFn: () => apiFetch<{ items: OrderRequest[] }>("/api/v1/order-requests") });
+
+/**
+ * Phiếu đặt hàng đang mở (`collecting` / `ready`) của một hội thoại.
+ * Dùng chung tiền tố `["order-requests"]` để tín hiệu SSE `order_request.updated`
+ * và các mutation xác nhận/sửa/hủy tự động làm mới.
+ */
+export const useConversationOrder = (conversationId: string) =>
+  useQuery({
+    queryKey: [...key, "conversation", conversationId] as const,
+    queryFn: () =>
+      apiFetch<{ items: OrderRequest[] }>(
+        `/api/v1/order-requests?conversation_id=${encodeURIComponent(conversationId)}`,
+      ),
+    select: (res) => pickOpenOrderRequest(res.items),
+  });
 
 /** Chi tiết (số điện thoại đầy đủ, tồn kho hiện tại); chỉ tải khi nhân viên mở phiếu. */
 export const useOrderRequest = (id: string | null) =>

@@ -5,9 +5,32 @@ import {
   type CustomerPatch,
   type OrderFlowConfig,
   type OrderPatchInput,
+  type OrderRequest,
 } from "./api";
 
 const PHONE_VN = /^0\d{9}$/;
+
+/** Chỉ hiển thị phiếu đang thu thập hoặc đủ thông tin chờ xử lý trong khung chat. */
+export function isOpenOrderStatus(status: OrderRequest["status"]): boolean {
+  return status === "collecting" || status === "ready";
+}
+
+export function pickOpenOrderRequest(items: readonly OrderRequest[]): OrderRequest | null {
+  return items.find((item) => isOpenOrderStatus(item.status)) ?? null;
+}
+
+export function orderRequestToEditValues(detail: OrderRequest): OrderEditFormValues {
+  const firstItem = detail.items[0];
+  return {
+    quantity: firstItem?.quantity ? String(firstItem.quantity) : "",
+    variant: firstItem?.variant ?? "",
+    name: detail.customer.name ?? "",
+    phone: detail.customer.phone ?? "",
+    address: detail.customer.address ?? "",
+    delivery_time: detail.customer.delivery_time ?? "",
+    note: detail.customer.note ?? "",
+  };
+}
 
 /** Chuẩn hóa SĐT Việt Nam (chấp nhận +84, 84, khoảng trắng, dấu chấm/gạch) về 0xxxxxxxxx. */
 export function normalizeVnPhone(raw: string): string | null {

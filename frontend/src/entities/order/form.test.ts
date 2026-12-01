@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { OrderFlowConfig } from "./api";
-import { normalizeVnPhone, validateOrderFlowConfig, validateOrderPatch } from "./form";
+import type { OrderFlowConfig, OrderRequest } from "./api";
+import {
+  normalizeVnPhone,
+  orderRequestToEditValues,
+  pickOpenOrderRequest,
+  validateOrderFlowConfig,
+  validateOrderPatch,
+} from "./form";
 
 describe("order request form validation", () => {
   it("normalizes Vietnamese phone numbers", () => {
@@ -89,5 +95,41 @@ describe("order flow config validation", () => {
     expect(missing.ok).toBe(false);
     const ok = validateOrderFlowConfig({ ...base, destination: "website_checkout", checkout_url: "https://shop.vn/pay" });
     expect(ok.ok).toBe(true);
+  });
+});
+
+describe("conversation order helpers", () => {
+  const sample = (status: OrderRequest["status"]): OrderRequest => ({
+    id: `req-${status}`,
+    conversation_id: "conv-1",
+    status,
+    channel: "webchat",
+    destination: "staff_confirms",
+    customer_name: "Lan",
+    items: [{ sku: "AK-02", name: "Áo khoác gió", variant: "M đen", quantity: 2, unit_price_vnd: 350000 }],
+    subtotal_vnd: 700000,
+    customer: { name: "Lan", phone: "0912345678" },
+    unverified: ["name"],
+    missing: ["address"],
+    opened_at: "2026-12-01T08:00:00Z",
+  });
+
+  it("picks only collecting or ready order requests", () => {
+    expect(pickOpenOrderRequest([])).toBeNull();
+    expect(pickOpenOrderRequest([sample("confirmed"), sample("cancelled"), sample("expired")])).toBeNull();
+    expect(pickOpenOrderRequest([sample("confirmed"), sample("collecting")])?.id).toBe("req-collecting");
+    expect(pickOpenOrderRequest([sample("ready"), sample("collecting")])?.id).toBe("req-ready");
+  });
+
+  it("maps order request detail into edit form values", () => {
+    expect(orderRequestToEditValues(sample("ready"))).toEqual({
+      quantity: "2",
+      variant: "M đen",
+      name: "Lan",
+      phone: "0912345678",
+      address: "",
+      delivery_time: "",
+      note: "",
+    });
   });
 });
