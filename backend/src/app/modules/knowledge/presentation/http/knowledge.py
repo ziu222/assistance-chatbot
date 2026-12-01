@@ -12,7 +12,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.modules.identity.domain.authorization import StaffActor, authorize
 from app.modules.identity.presentation.http.auth import Csrf, CurrentStaff
 from app.modules.knowledge.domain.catalog_csv import CatalogCsvError, parse_catalog_csv
-from app.modules.knowledge.domain.packs import UnfilledPlaceholdersError
+from app.modules.knowledge.domain.packs import (
+    StarterPack,
+    UnfilledPlaceholdersError,
+    get_pack,
+    load_packs,
+    render_pack,
+)
 from app.modules.knowledge.domain.releases import render_knowledge
 from app.modules.knowledge.domain.topics import TOPICS, effective_topics
 from app.modules.knowledge.infrastructure import content, releases
@@ -253,6 +259,76 @@ async def gaps(
             {"topic": topic, "label": TOPICS.get(topic, "khác"), "count": n} for topic, n in rows
         ]
     return {"days": days, "items": items}
+
+
+# ---------- gói kiến thức mẫu theo ngành hàng (Copy-on-Apply) ----------
+
+
+class ApplyPackIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    values: dict[str, Annotated[str, Field(max_length=500)]] = Field(default_factory=dict)
+    selected_keys: list[str] | None = None
+
+
+def _pack_json(pack: StarterPack) -> dict:
+    return {
+        "id": pack.id,
+        "name": pack.name,
+        "description": pack.description,
+        "placeholders": [
+            {"key": p.key, "label": p.label, "example": p.example} for p in pack.placeholders
+        ],
+        "faqs": [
+            {
+                "key": f.key,
+                "question": f.question,
+                "answer": f.answer,
+                "topics": list(f.topics),
+            }
+            for f in pack.faqs
+        ],
+    }
+
+
+def _faq_entry_json(e: content.Entry) -> dict:
+    return {
+        "id": str(e.id),
+        "question": e.first,
+        "answer": e.second,
+        "status": e.status,
+        "topics": e.topics,
+        "effective_topics": effective_topics(e.topics, f"{e.first} {e.second}"),
+        "created_at": e.created_at.isoformat(),
+        "updated_at": e.updated_at.isoformat(),
+    }
+
+
+@router.get("/knowledge/packs")
+async def list_starter_packs(actor: CurrentStaff) -> dict:
+    _require(actor, "knowledge.read")
+    return {"items": [_pack_json(p) for p in load_packs().values()]}
+
+
+@router.post("/knowledge/packs/{pack_id}/apply", dependencies=[Csrf])
+async def apply_starter_pack(
+    pack_id: str, body: ApplyPackIn, request: Request, actor: CurrentStaff
+) -> dict:
+    tenant_id = _require(actor, "knowledge.manage")
+    try:
+        pack = get_pack(pack_id)
+    except KeyError as exc:
+        raise ApiError(404, "not_found", "Pack not found") from exc
+    try:
+        rendered = render_pack(pack, body.values, body.selected_keys)
+    except ValueError as exc:
+        raise ApiError(422, "invalid_selection", str(exc)) from exc
+    async with request.app.state.session_factory() as s, s.begin():
+        created, skipped = await content.apply_starter_pack_faqs(s, tenant_id, rendered)
+    return {
+        "pack_id": pack.id,
+        "created": [_faq_entry_json(e) for e in created],
+        "skipped": skipped,
+    }
 
 
 # ---------- catalog ----------

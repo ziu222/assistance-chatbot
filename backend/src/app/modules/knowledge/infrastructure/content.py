@@ -1,5 +1,6 @@
 """FAQ đã duyệt và tài liệu nhỏ: CRUD theo tenant. Xóa = lưu trữ (nháp cũ còn trích nguồn tới)."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -8,7 +9,12 @@ from uuid import UUID, uuid4
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.knowledge.domain.packs import UnfilledPlaceholdersError, find_unfilled_placeholders
+from app.modules.knowledge.domain.packs import (
+    RenderedFaq,
+    UnfilledPlaceholdersError,
+    find_unfilled_placeholders,
+)
+from app.modules.knowledge.domain.text import fold
 
 Kind = Literal["faq", "doc"]
 
@@ -128,6 +134,35 @@ async def update_entry(
         )
     ).first()
     return Entry(*row) if row else None
+
+
+async def apply_starter_pack_faqs(
+    s: AsyncSession, tenant_id: UUID, faqs: Sequence[RenderedFaq]
+) -> tuple[list[Entry], int]:
+    """Tạo FAQ nháp từ gói mẫu cho `tenant_id`, chống trùng theo câu hỏi chuẩn hóa.
+
+    Không tự phát hành: mọi mục đều ở trạng thái `draft` để chủ shop rà và duyệt.
+    """
+    existing = (
+        await s.execute(
+            text("SELECT question FROM faq_entries WHERE tenant_id = :t AND status <> 'archived'"),
+            {"t": tenant_id},
+        )
+    ).scalars()
+    seen = {fold(q) for q in existing}
+    created: list[Entry] = []
+    skipped = 0
+    for faq in faqs:
+        norm = fold(faq.question)
+        if norm in seen:
+            skipped += 1
+            continue
+        entry = await create_entry(
+            s, "faq", tenant_id, faq.question, faq.answer, "draft", list(faq.topics)
+        )
+        seen.add(norm)
+        created.append(entry)
+    return created, skipped
 
 
 async def list_knowledge_gaps(s: AsyncSession, tenant_id: UUID, days: int) -> list[tuple[str, int]]:
