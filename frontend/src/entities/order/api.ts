@@ -170,7 +170,7 @@ export function useUpdateOrderRequest() {
   return useMutation({
     mutationFn: ({ id, ...body }: OrderPatchInput) =>
       apiFetch<OrderRequest>(`/api/v1/order-requests/${id}`, { method: "PATCH", body }),
-    onSuccess: (_, vars) => {
+    onSettled: (_, __, vars) => {
       void qc.invalidateQueries({ queryKey: key });
       void qc.invalidateQueries({ queryKey: [...key, vars.id] });
       void qc.invalidateQueries({ queryKey: ["handoffs"] });

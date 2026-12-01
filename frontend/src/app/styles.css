@@ -986,3 +986,100 @@ textarea {
   border-radius: 6px;
   background: var(--bg);
 }
+
+/* --- Thanh duyệt đơn trong Inbox (A2) --- */
+.order-banner {
+  display: grid;
+  gap: 6px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+  background: #f9fbfa;
+  font-size: 0.88rem;
+}
+
+.order-banner.ready {
+  background: #fff9ec;
+  border-bottom-color: #f0cf85;
+}
+
+.order-banner.conflict {
+  background: #fdecea;
+  border-bottom-color: #f3c2bd;
+}
+
+.order-banner-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.order-banner-summary {
+  flex: 1;
+  min-width: 200px;
+}
+
+.order-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.order-confirm-btn {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.order-banner-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 0.83rem;
+}
+
+.order-banner-error {
+  margin: 0;
+  font-size: 0.83rem;
+}
+
+.order-banner-edit {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.order-banner-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.order-banner-grid label {
+  display: grid;
+  gap: 3px;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.order-banner-grid input {
+  padding: 5px 8px;
+  border: 1px solid #c9d0cd;
+  border-radius: 6px;
+  font: inherit;
+  background: var(--panel);
+}
+
+.order-banner-edit button[type="submit"] {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
