@@ -47,10 +47,11 @@ async def list_(
     request: Request,
     actor: CurrentStaff,
     status: list[Status] = Query(default=["ready", "collecting"]),  # noqa: B008
+    conversation_id: UUID | None = None,
 ) -> dict:
     tenant_id = _require(actor, "conversation.read")
     async with request.app.state.session_factory() as s:
-        return {"items": await list_requests(s, tenant_id, status)}
+        return {"items": await list_requests(s, tenant_id, status, conversation_id=conversation_id)}
 
 
 @router.get("/{request_id}")
