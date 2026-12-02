@@ -6,7 +6,10 @@ thì trả None và không tính vào mẫu số.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from statistics import median
 
@@ -35,6 +38,12 @@ class Outcome:
     served_by: list[str] = field(default_factory=list)
     # Chế độ Autopilot: "sent" (bot đã tự gửi), lý do cổng chặn, hoặc None (không có nháp).
     autopilot: str | None = None
+    error_code: str | None = None
+    knowledge_hash: str | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
 
 
 @dataclass(frozen=True)
@@ -157,13 +166,101 @@ def percentile(values: list[int], p: float) -> int | None:
 def summary(rows: list[tuple[dict, Outcome, Score]]) -> dict:
     scores = [s for _, _, s in rows]
     lat = [o.latency_ms for _, o, _ in rows if o.latency_ms is not None]
+    total_in = sum(o.input_tokens for _, o, _ in rows)
+    total_out = sum(o.output_tokens for _, o, _ in rows)
+    total_cr = sum(o.cache_read_tokens for _, o, _ in rows)
+    total_cw = sum(o.cache_write_tokens for _, o, _ in rows)
+    llm_runs = sum(1 for _, o, _ in rows if o.served_by)
+    budget_exceeded = sum(1 for _, o, _ in rows if o.error_code == "budget_exceeded")
+    n = len(rows)
     return {
-        "tasks": len(rows),
+        "tasks": n,
         "dimensions": {d: rate(scores, d) for d in DIMENSIONS},
         "cost_micro": sum(o.cost_micro for _, o, _ in rows),
+        "tokens": {
+            "input": total_in,
+            "output": total_out,
+            "cache_read": total_cr,
+            "cache_write": total_cw,
+            "avg_per_run": round((total_in + total_out) / llm_runs, 1) if llm_runs else 0.0,
+        },
+        "budget_exceeded": {
+            "count": budget_exceeded,
+            "rate": round(budget_exceeded / n, 4) if n else 0.0,
+        },
         "latency_ms": {"p50": median(lat) if lat else None, "p95": percentile(lat, 0.95)},
         "llm_free": sum(1 for _, o, _ in rows if o.run_status and not o.served_by),
     }
+
+
+def aggregate_knowledge_hash(hashes_by_shop: Mapping[str, str]) -> str:
+    """Dấu vân tay ổn định của toàn bộ tri thức các shop trong lần chạy eval."""
+    payload = json.dumps(sorted(hashes_by_shop.items()), ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+def build_baseline_snapshot(
+    total: dict,
+    *,
+    mode: str,
+    template: str,
+    template_version: int,
+    prompt_version: str,
+    knowledge_hash: str,
+    per_category: int | None,
+) -> dict:
+    """Bản tóm tắt gọn (~40 dòng) để commit làm mốc chặn hồi quy."""
+    dims = {}
+    for d in DIMENSIONS:
+        ok, n = total["dimensions"][d]
+        dims[d] = {"ok": ok, "n": n, "rate": round(ok / n, 4) if n else None}
+    return {
+        "meta": {
+            "mode": mode,
+            "template": template,
+            "template_version": template_version,
+            "prompt_version": prompt_version,
+            "knowledge_hash": knowledge_hash,
+            "per_category": per_category,
+            "tasks": total["tasks"],
+        },
+        "dimensions": dims,
+        "cost_micro": total["cost_micro"],
+        "tokens": total["tokens"],
+        "budget_exceeded": total["budget_exceeded"],
+        "latency_ms": total["latency_ms"],
+    }
+
+
+def compare_baseline(
+    baseline: dict,
+    current: dict,
+    *,
+    max_drop: float = 0.03,
+    max_budget_exceeded_increase: float = 0.02,
+) -> list[str]:
+    """Trả danh sách chiều bị tụt quá ngưỡng so với `baseline` (rỗng = đạt)."""
+    regressions: list[str] = []
+    base_dims = baseline.get("dimensions", {})
+    curr_dims = current.get("dimensions", {})
+    for dim in DIMENSIONS:
+        b_rate = (base_dims.get(dim) or {}).get("rate")
+        c_rate = (curr_dims.get(dim) or {}).get("rate")
+        if b_rate is None or c_rate is None:
+            continue
+        drop = b_rate - c_rate
+        if drop > max_drop + 1e-9:
+            regressions.append(
+                f"{dim}: {c_rate:.1%} < baseline {b_rate:.1%} (drop {drop:.1%} > {max_drop:.1%})"
+            )
+    b_be = (baseline.get("budget_exceeded") or {}).get("rate", 0.0)
+    c_be = (current.get("budget_exceeded") or {}).get("rate", 0.0)
+    if c_be - b_be > max_budget_exceeded_increase + 1e-9:
+        regressions.append(
+            f"budget_exceeded: {c_be:.1%} > baseline {b_be:.1%} "
+            f"(+{c_be - b_be:.1%} > {max_budget_exceeded_increase:.1%})"
+        )
+    return regressions
 
 
 def as_json(o: Outcome, s: Score) -> dict:
