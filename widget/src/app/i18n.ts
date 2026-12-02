@@ -50,5 +50,12 @@ const en: Strings = {
   askStaffFailed: "Couldn't reach the team, please try again later.",
 };
 
-export const lang: "vi" | "en" = navigator.language?.toLowerCase().startsWith("en") ? "en" : "vi";
+const urlLang =
+  typeof location !== "undefined" ? new URLSearchParams(location.search).get("lang") : null;
+export const lang: "vi" | "en" =
+  urlLang === "vi" || urlLang === "en"
+    ? urlLang
+    : navigator.language?.toLowerCase().startsWith("en")
+      ? "en"
+      : "vi";
 export const t: Strings = lang === "en" ? en : vi;

@@ -16,8 +16,8 @@ const sleep = (ms: number, signal?: AbortSignal) =>
     });
   });
 
-// Tin nhắn không chứa bí mật nên targetOrigin "*" chấp nhận được; token KHÔNG bao giờ đi qua đây.
-const notifyParent = (type: "atlas:close") => window.parent.postMessage({ type }, "*");
+// Tin nhắn không chứa bí mật hay nội dung chat nên targetOrigin "*" chấp nhận được; token KHÔNG bao giờ đi qua đây.
+const notifyParent = (type: "atlas:close" | "atlas:unread") => window.parent.postMessage({ type }, "*");
 
 export function App({ publicKey }: { publicKey: string }) {
   const [chat, setChat] = useState<ChatState>(initialChat);
@@ -72,6 +72,9 @@ export function App({ publicKey }: { publicKey: string }) {
             const known = chatRef.current.conversationId;
             if (page.conversation_id && known && page.conversation_id !== known && after > 0) {
               page = await api.list(tokenRef.current!, 0); // hội thoại mới: tải từ đầu
+            }
+            if (after > 0 && page.messages.some((m) => m.direction === "outbound")) {
+              notifyParent("atlas:unread");
             }
             setChat((s) => (chatRef.current = mergeServer(s, page.conversation_id, page.messages)));
             if (!page.has_more) break;
