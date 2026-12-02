@@ -676,6 +676,14 @@ async def main() -> int:
         "--match",
         help="chỉ chạy ca có tin khách khớp regex (trên chữ đã bỏ dấu), vd 'doi|tra hang'",
     )
+    ap.add_argument(
+        "--categories",
+        help="chỉ chạy các nhóm liệt kê (cách nhau bằng dấu phẩy), vd 'after_hours,paused'",
+    )
+    ap.add_argument(
+        "--shops",
+        help="chỉ chạy các shop liệt kê (phân tách bằng dấu phẩy), vd 'beauty_mh,fashion_ot'",
+    )
     ap.add_argument("--baseline", help="file baseline.json để so sánh chặn hồi quy")
     ap.add_argument(
         "--max-drop",
@@ -717,6 +725,12 @@ async def main() -> int:
     factory = create_session_factory(engine)
     all_tasks = json.loads((SIM / "tasks.json").read_text(encoding="utf-8"))
     all_tasks = filter_tasks_by_split(all_tasks, args.split, args.holdout_ratio)
+    if args.categories:
+        wanted_cats = {x.strip() for x in args.categories.split(",") if x.strip()}
+        all_tasks = [t for t in all_tasks if t["category"] in wanted_cats]
+    if args.shops:
+        wanted_shops = {x.strip() for x in args.shops.split(",") if x.strip()}
+        all_tasks = [t for t in all_tasks if t["shop"] in wanted_shops]
     if args.match:  # bộ test tập trung khi sửa một hành vi cụ thể
         all_tasks = [
             t
