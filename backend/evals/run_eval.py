@@ -35,8 +35,11 @@ from alembic.config import Config  # noqa: E402
 from scoring import (  # noqa: E402
     DIMENSIONS,
     Outcome,
+    aggregate_knowledge_hash,
     as_json,
     autopilot_verdict,
+    build_baseline_snapshot,
+    compare_baseline,
     rate,
     score,
     summary,
@@ -322,13 +325,15 @@ async def read_outcome(factory, shop: Shop, req: RunRequest, latency: int) -> Ou
         run = (
             await s.execute(
                 text(
-                    "SELECT id, status, skip_reason, intents, cost_micro FROM agent_runs "
+                    "SELECT id, status, skip_reason, intents, cost_micro, error_code, "
+                    "knowledge_hash FROM agent_runs "
                     "WHERE tenant_id = :t AND conversation_id = :c ORDER BY started_at DESC LIMIT 1"
                 ),
                 p,
             )
         ).first()
         tools, draft, served = [], None, []
+        in_tok = out_tok = cr_tok = cw_tok = 0
         if run:
             tools = list(
                 (
@@ -349,13 +354,21 @@ async def read_outcome(factory, shop: Shop, req: RunRequest, latency: int) -> Ou
                     {"r": run[0]},
                 )
             ).first()
-            served = [
-                f"{a}:{b}"
-                for a, b in await s.execute(
-                    text("SELECT provider, model FROM usage_events WHERE run_id = :r ORDER BY id"),
+            usage_rows = list(
+                await s.execute(
+                    text(
+                        "SELECT provider, model, input_tokens, output_tokens, "
+                        "cache_read_tokens, cache_write_tokens "
+                        "FROM usage_events WHERE run_id = :r ORDER BY id"
+                    ),
                     {"r": run[0]},
                 )
-            ]
+            )
+            served = [f"{r[0]}:{r[1]}" for r in usage_rows]
+            in_tok = sum(r[2] or 0 for r in usage_rows)
+            out_tok = sum(r[3] or 0 for r in usage_rows)
+            cr_tok = sum(r[4] or 0 for r in usage_rows)
+            cw_tok = sum(r[5] or 0 for r in usage_rows)
         handling = (
             await s.execute(text("SELECT handling FROM conversations WHERE id = :c"), p)
         ).scalar_one()
@@ -415,6 +428,12 @@ async def read_outcome(factory, shop: Shop, req: RunRequest, latency: int) -> Ou
         cost_micro=run[4] if run else 0,
         served_by=served,
         autopilot=gate,
+        error_code=run[5] if run else None,
+        knowledge_hash=run[6] if run else None,
+        input_tokens=in_tok,
+        output_tokens=out_tok,
+        cache_read_tokens=cr_tok,
+        cache_write_tokens=cw_tok,
     )
 
 
@@ -488,22 +507,43 @@ def table(title: str, groups: dict[str, list], dims: list[str]) -> list[str]:
     return [*lines, ""]
 
 
-def report(rows, shops: dict[str, Shop], args, elapsed: float, mode: str) -> str:
+def _run_knowledge_hash(rows) -> str:
+    by_shop = {t["shop"]: o.knowledge_hash for t, o, _ in rows if o.knowledge_hash}
+    return aggregate_knowledge_hash(by_shop)
+
+
+def report(
+    rows,
+    shops: dict[str, Shop],
+    args,
+    elapsed: float,
+    mode: str,
+    *,
+    knowledge_hash: str,
+    regressions: list[str] | None = None,
+) -> str:
     total = summary(rows)
     served = Counter(m for _, o, _ in rows for m in o.served_by)
     statuses = Counter(o.run_status or "no_run" for _, o, _ in rows)
     tpl_version = get_template(TEMPLATE, TEMPLATE_VERSION).version
     models = ", ".join(f"{k} × {v}" for k, v in served.most_common())
+    tok = total["tokens"]
+    be = total["budget_exceeded"]
     md = [
         "# Báo cáo eval agent (bước 2.12)",
         "",
         f"- Ngày chạy: {datetime.now().astimezone():%Y-%m-%d %H:%M}; chế độ: **{mode}**; "
-        f"`PROMPT_VERSION` {PROMPT_VERSION}; template `{TEMPLATE}` v{tpl_version}.",
+        f"`PROMPT_VERSION` {PROMPT_VERSION}; template `{TEMPLATE}` v{tpl_version}; "
+        f"`knowledge_hash` `{knowledge_hash}`.",
         f"- Dữ liệu: `backend/evals/sim_shop/` (12 shop giả lập), {len(rows)} nhiệm vụ "
         + (f"({args.per_category} ca mỗi nhóm)." if args.per_category else "(toàn bộ)."),
         f"- Model phục vụ (số lần gọi): {models or 'không gọi LLM'}.",
         f"- Trạng thái run: {', '.join(f'{k} {v}' for k, v in statuses.most_common())}.",
-        f"- Chi phí: {total['cost_micro'] / 1e6:.4f} USD; độ trễ mỗi nhiệm vụ (chính sách + agent) "
+        f"- Chi phí: {total['cost_micro'] / 1e6:.4f} USD; token: in {tok['input']}, "
+        f"out {tok['output']}, cache_read {tok['cache_read']} "
+        f"(TB {tok['avg_per_run']} tok/run LLM); `budget_exceeded`: "
+        f"{be['count']}/{total['tasks']} ({be['rate']:.1%}).",
+        f"- Độ trễ mỗi nhiệm vụ (chính sách + agent): "
         f"p50 {total['latency_ms']['p50']} ms, p95 {total['latency_ms']['p95']} ms; tổng thời gian "
         f"{elapsed:.0f} s; {total['llm_free']} run không gọi LLM (rule).",
         "",
@@ -513,6 +553,12 @@ def report(rows, shops: dict[str, Shop], args, elapsed: float, mode: str) -> str
         "|---|---|",
     ]
     md += [f"| {d} | {pct(*total['dimensions'][d])} |" for d in DIMENSIONS]
+    if regressions is not None:
+        md += ["", "## So sánh baseline", ""]
+        if regressions:
+            md += [f"- **TỤT NGƯỠNG:** {r}" for r in regressions]
+        else:
+            md += [f"- Đạt (không có chiều nào tụt quá {args.max_drop:.1%})."]
     md += [
         "",
         "Chiều không áp dụng cho một ca thì không tính vào mẫu số (vd `amounts` chỉ tính "
@@ -618,6 +664,15 @@ async def main() -> int:
         "--match",
         help="chỉ chạy ca có tin khách khớp regex (trên chữ đã bỏ dấu), vd 'doi|tra hang'",
     )
+    ap.add_argument("--baseline", help="file baseline.json để so sánh chặn hồi quy")
+    ap.add_argument(
+        "--max-drop",
+        type=float,
+        default=0.03,
+        help="ngưỡng tụt tối đa cho mỗi chiều so với baseline (mặc định 0.03 = 3%%)",
+    )
+    ap.add_argument("--write-baseline", help="ghi tóm tắt baseline.json từ lần chạy này")
+    ap.add_argument("--summary-json", help="ghi tóm tắt JSON (cùng dạng baseline) cho CI/phân tích")
     args = ap.parse_args()
     global TEMPLATE_VERSION, AUTOPILOT
     TEMPLATE_VERSION = args.template_version
@@ -671,7 +726,30 @@ async def main() -> int:
     await engine.dispose()
     rows.sort(key=lambda r: r[0]["id"])
     skipped = len(tasks) - len(rows)
-    text_ = report(rows, shops, args, elapsed, mode)
+    tpl_version = get_template(TEMPLATE, TEMPLATE_VERSION).version
+    kh = _run_knowledge_hash(rows)
+    snap = build_baseline_snapshot(
+        summary(rows),
+        mode=mode,
+        template=TEMPLATE,
+        template_version=tpl_version,
+        prompt_version=PROMPT_VERSION,
+        knowledge_hash=kh,
+        per_category=args.per_category,
+    )
+    regressions: list[str] | None = None
+    if args.baseline:
+        base = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
+        regressions = compare_baseline(base, snap, max_drop=args.max_drop)
+    if args.write_baseline:
+        Path(args.write_baseline).write_text(
+            json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+    if args.summary_json:
+        Path(args.summary_json).write_text(
+            json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+    text_ = report(rows, shops, args, elapsed, mode, knowledge_hash=kh, regressions=regressions)
     if skipped:
         text_ += f"\n> Dừng sớm vì chạm trần chi phí: {skipped} nhiệm vụ chưa chạy.\n"
     if args.out:
@@ -682,7 +760,7 @@ async def main() -> int:
                 f.write(json.dumps({"id": t["id"]} | as_json(o, sc), ensure_ascii=False) + "\n")
     sys.stdout.reconfigure(encoding="utf-8")
     print(text_)
-    return 0
+    return 1 if regressions else 0
 
 
 if __name__ == "__main__":
