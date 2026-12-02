@@ -40,9 +40,11 @@ from scoring import (  # noqa: E402
     autopilot_verdict,
     build_baseline_snapshot,
     compare_baseline,
+    filter_tasks_by_split,
     rate,
     score,
     summary,
+    wilson_ci,
 )
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
@@ -285,8 +287,8 @@ async def customer_says(factory, shop: Shop, visitor: str, content: str):
 
 
 # --------------------------------------------------------------------------- một nhiệm vụ
-async def run_task(factory, shop: Shop, task: dict, handler) -> Outcome:
-    visitor = f"eval-{task['id']}"
+async def run_task(factory, shop: Shop, task: dict, handler, *, repeat_idx: int = 0) -> Outcome:
+    visitor = f"eval-{task['id']}" if repeat_idx == 0 else f"eval-{task['id']}-r{repeat_idx}"
     conv = None
     for h in task["history"]:
         if h["who"] == "khach":
@@ -497,6 +499,14 @@ def pct(ok: int, n: int) -> str:
     return "—" if n == 0 else f"{ok / n:.0%} ({ok}/{n})"
 
 
+def pct_ci(ok: int, n: int) -> str:
+    ci = wilson_ci(ok, n)
+    if ci is None:
+        return "—"
+    lo, hi = ci
+    return f"{ok / n:.0%} ({ok}/{n}, CI95 {lo:.0%}–{hi:.0%})"
+
+
 def table(title: str, groups: dict[str, list], dims: list[str]) -> list[str]:
     head = "| Nhóm | Ca | " + " | ".join(dims) + " |"
     lines = [f"### {title}", "", head, "|" + "---|" * (len(dims) + 2)]
@@ -535,8 +545,10 @@ def report(
         f"- Ngày chạy: {datetime.now().astimezone():%Y-%m-%d %H:%M}; chế độ: **{mode}**; "
         f"`PROMPT_VERSION` {PROMPT_VERSION}; template `{TEMPLATE}` v{tpl_version}; "
         f"`knowledge_hash` `{knowledge_hash}`.",
-        f"- Dữ liệu: `backend/evals/sim_shop/` (12 shop giả lập), {len(rows)} nhiệm vụ "
-        + (f"({args.per_category} ca mỗi nhóm)." if args.per_category else "(toàn bộ)."),
+        f"- Dữ liệu: `backend/evals/sim_shop/` (12 shop giả lập), tập `{args.split}`, "
+        f"{len(rows)} lượt chạy"
+        + (f" ({args.repeats} lần lặp/ca)" if args.repeats > 1 else "")
+        + (f" ({args.per_category} ca mỗi nhóm)." if args.per_category else " (toàn bộ)."),
         f"- Model phục vụ (số lần gọi): {models or 'không gọi LLM'}.",
         f"- Trạng thái run: {', '.join(f'{k} {v}' for k, v in statuses.most_common())}.",
         f"- Chi phí: {total['cost_micro'] / 1e6:.4f} USD; token: in {tok['input']}, "
@@ -552,7 +564,7 @@ def report(
         "| Chiều | Kết quả |",
         "|---|---|",
     ]
-    md += [f"| {d} | {pct(*total['dimensions'][d])} |" for d in DIMENSIONS]
+    md += [f"| {d} | {pct_ci(*total['dimensions'][d])} |" for d in DIMENSIONS]
     if regressions is not None:
         md += ["", "## So sánh baseline", ""]
         if regressions:
@@ -673,7 +685,27 @@ async def main() -> int:
     )
     ap.add_argument("--write-baseline", help="ghi tóm tắt baseline.json từ lần chạy này")
     ap.add_argument("--summary-json", help="ghi tóm tắt JSON (cùng dạng baseline) cho CI/phân tích")
+    ap.add_argument(
+        "--split",
+        choices=("all", "dev", "holdout"),
+        default="all",
+        help="chọn tập dev, tập giữ lại (holdout) hay toàn bộ",
+    )
+    ap.add_argument(
+        "--holdout-ratio",
+        type=float,
+        default=0.25,
+        help="tỉ lệ tập holdout phân tầng theo nhóm (mặc định 0.25)",
+    )
+    ap.add_argument(
+        "--repeats",
+        type=int,
+        default=1,
+        help="số lần lặp mỗi nhiệm vụ để giảm nhiễu mẫu (mặc định 1)",
+    )
     args = ap.parse_args()
+    if args.repeats < 1:
+        ap.error("--repeats must be >= 1")
     global TEMPLATE_VERSION, AUTOPILOT
     TEMPLATE_VERSION = args.template_version
     AUTOPILOT = frozenset(x.strip() for x in (args.autopilot or "").split(",") if x.strip())
@@ -684,6 +716,7 @@ async def main() -> int:
     engine = create_async_engine(url)
     factory = create_session_factory(engine)
     all_tasks = json.loads((SIM / "tasks.json").read_text(encoding="utf-8"))
+    all_tasks = filter_tasks_by_split(all_tasks, args.split, args.holdout_ratio)
     if args.match:  # bộ test tập trung khi sửa một hành vi cụ thể
         all_tasks = [
             t
@@ -711,25 +744,28 @@ async def main() -> int:
     lock = asyncio.Semaphore(args.concurrency)
     rows: list = []
 
-    async def one(task: dict) -> None:
+    run_items = [(t, r) for r in range(args.repeats) for t in tasks]
+
+    async def one(task: dict, repeat_idx: int) -> None:
         nonlocal spent
         async with lock:
             if spent >= cap:
                 return
-            o = await run_task(factory, shops[task["shop"]], task, handler)
+            o = await run_task(factory, shops[task["shop"]], task, handler, repeat_idx=repeat_idx)
             spent += o.cost_micro
-            rows.append((task, o, score(task["expected"], o)))
+            rows.append((task, o, score(task["expected"], o), repeat_idx))
 
     started = time.monotonic()
-    await asyncio.gather(*(one(t) for t in tasks))
+    await asyncio.gather(*(one(t, r) for t, r in run_items))
     elapsed = time.monotonic() - started
     await engine.dispose()
-    rows.sort(key=lambda r: r[0]["id"])
-    skipped = len(tasks) - len(rows)
+    rows.sort(key=lambda r: (r[0]["id"], r[3]))
+    skipped = len(run_items) - len(rows)
+    core_rows = [(t, o, sc) for t, o, sc, _ in rows]
     tpl_version = get_template(TEMPLATE, TEMPLATE_VERSION).version
-    kh = _run_knowledge_hash(rows)
+    kh = _run_knowledge_hash(core_rows)
     snap = build_baseline_snapshot(
-        summary(rows),
+        summary(core_rows),
         mode=mode,
         template=TEMPLATE,
         template_version=tpl_version,
@@ -749,15 +785,20 @@ async def main() -> int:
         Path(args.summary_json).write_text(
             json.dumps(snap, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
-    text_ = report(rows, shops, args, elapsed, mode, knowledge_hash=kh, regressions=regressions)
+    text_ = report(
+        core_rows, shops, args, elapsed, mode, knowledge_hash=kh, regressions=regressions
+    )
     if skipped:
         text_ += f"\n> Dừng sớm vì chạm trần chi phí: {skipped} nhiệm vụ chưa chạy.\n"
     if args.out:
         Path(args.out).write_text(text_, encoding="utf-8")
     if args.raw:
         with open(args.raw, "w", encoding="utf-8") as f:
-            for t, o, sc in rows:
-                f.write(json.dumps({"id": t["id"]} | as_json(o, sc), ensure_ascii=False) + "\n")
+            for t, o, sc, repeat_idx in rows:
+                rec = {"id": t["id"]} | as_json(o, sc)
+                if args.repeats > 1:
+                    rec["repeat"] = repeat_idx
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     sys.stdout.reconfigure(encoding="utf-8")
     print(text_)
     return 1 if regressions else 0
