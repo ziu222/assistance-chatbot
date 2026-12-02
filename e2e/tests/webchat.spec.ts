@@ -69,3 +69,34 @@ test("tải lại trang host vẫn giữ lịch sử của khách", async ({ bro
   const again = await clickLauncher(page);
   await expect(again.getByRole("log").getByText(text)).toBeVisible();
 });
+
+test("nút data-atlas-open và window.AtlasChat mở/đóng widget và phát sự kiện", async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(`http://localhost:5500/?key=${seed.publicKey}`);
+  await page.waitForFunction(() => typeof (window as unknown as { AtlasChat?: { open?: unknown } }).AtlasChat?.open === "function");
+
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      __events: string[];
+      AtlasChat: { on: (e: string, fn: () => void) => void };
+    };
+    w.__events = [];
+    w.AtlasChat.on("open", () => w.__events.push("open"));
+    w.AtlasChat.on("close", () => w.__events.push("close"));
+  });
+
+  // Bấm nút data-atlas-open trên trang host mở khung chat không cần JS.
+  await page.getByRole("button", { name: "Chat với shop" }).click();
+  await expect.poll(() => page.frames().some((f) => f.url().includes("/w/"))).toBe(true);
+  const widget = page.frames().find((f) => f.url().includes("/w/"))!;
+  await expect(widget.getByLabel("Nhập tin nhắn")).toBeVisible();
+
+  // Đóng rồi mở lại qua window.AtlasChat API.
+  await page.evaluate(() => (window as unknown as { AtlasChat: { close: () => void } }).AtlasChat.close());
+  await expect(widget.getByLabel("Nhập tin nhắn")).toBeHidden();
+  await page.evaluate(() => (window as unknown as { AtlasChat: { toggle: () => void } }).AtlasChat.toggle());
+  await expect(widget.getByLabel("Nhập tin nhắn")).toBeVisible();
+
+  const events = await page.evaluate(() => (window as unknown as { __events: string[] }).__events);
+  expect(events).toEqual(["open", "close", "open"]);
+});
