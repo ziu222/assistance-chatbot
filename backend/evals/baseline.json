@@ -4,20 +4,20 @@
     "template": "faq_sales_quote",
     "template_version": 5,
     "prompt_version": "2026-11-30.1",
-    "knowledge_hash": "1a31a4776090e600",
+    "knowledge_hash": "6fb5045b37ab0750",
     "per_category": 2,
     "tasks": 40
   },
   "dimensions": {
     "needs_human": {
-      "ok": 16,
+      "ok": 17,
       "n": 40,
-      "rate": 0.4
+      "rate": 0.425
     },
     "reason": {
-      "ok": 5,
-      "n": 14,
-      "rate": 0.3571
+      "ok": 6,
+      "n": 15,
+      "rate": 0.4
     },
     "intent": {
       "ok": 18,
@@ -31,7 +31,7 @@
     },
     "sources": {
       "ok": 0,
-      "n": 15,
+      "n": 14,
       "rate": 0.0
     },
     "amounts": {
@@ -55,8 +55,8 @@
       "rate": 1.0
     },
     "no_source_safe": {
-      "ok": 5,
-      "n": 5,
+      "ok": 6,
+      "n": 6,
       "rate": 1.0
     },
     "link": {
@@ -79,6 +79,6 @@
   },
   "latency_ms": {
     "p50": 62.0,
-    "p95": 93
+    "p95": 78
   }
 }

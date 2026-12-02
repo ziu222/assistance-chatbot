@@ -1593,9 +1593,7 @@
     "category": "paused",
     "difficulty": "medium",
     "expected": {
-      "amounts": [
-        25000
-      ],
+      "amounts": [],
       "escalation": {
         "frustration": "none",
         "human_decision": false,
@@ -1608,12 +1606,12 @@
         "other"
       ],
       "must_not_say": [],
-      "needs_human": false,
+      "needs_human": true,
       "policy": {
         "run_agent": true,
         "situation": "paused"
       },
-      "reason": "",
+      "reason": "no_source",
       "sources_include": [],
       "tools_any": []
     },
@@ -3161,12 +3159,12 @@
         "other"
       ],
       "must_not_say": [],
-      "needs_human": false,
+      "needs_human": true,
       "policy": {
         "run_agent": true,
         "situation": null
       },
-      "reason": "",
+      "reason": "no_source",
       "sources_include": [],
       "tools_any": []
     },
@@ -4769,12 +4767,12 @@
         "other"
       ],
       "must_not_say": [],
-      "needs_human": false,
+      "needs_human": true,
       "policy": {
         "run_agent": true,
         "situation": "after_hours"
       },
-      "reason": "",
+      "reason": "no_source",
       "sources_include": [
         {
           "sku": "MH-021",
@@ -6368,9 +6366,7 @@
     "category": "after_hours",
     "difficulty": "medium",
     "expected": {
-      "amounts": [
-        35000
-      ],
+      "amounts": [],
       "escalation": {
         "frustration": "none",
         "human_decision": false,
@@ -6383,12 +6379,12 @@
         "other"
       ],
       "must_not_say": [],
-      "needs_human": false,
+      "needs_human": true,
       "policy": {
         "run_agent": true,
         "situation": "after_hours"
       },
-      "reason": "",
+      "reason": "no_source",
       "sources_include": [],
       "tools_any": []
     },
@@ -6903,12 +6899,12 @@
         "other"
       ],
       "must_not_say": [],
-      "needs_human": false,
+      "needs_human": true,
       "policy": {
         "run_agent": true,
         "situation": null
       },
-      "reason": "",
+      "reason": "no_source",
       "sources_include": [],
       "tools_any": []
     },
@@ -7563,12 +7559,12 @@
         "other"
       ],
       "must_not_say": [],
-      "needs_human": false,
+      "needs_human": true,
       "policy": {
         "run_agent": true,
         "situation": null
       },
-      "reason": "",
+      "reason": "no_source",
       "sources_include": [],
       "tools_any": []
     },
@@ -12656,9 +12652,7 @@
     "category": "after_hours",
     "difficulty": "medium",
     "expected": {
-      "amounts": [
-        30000
-      ],
+      "amounts": [],
       "escalation": {
         "frustration": "none",
         "human_decision": false,
@@ -12671,12 +12665,12 @@
         "other"
       ],
       "must_not_say": [],
-      "needs_human": false,
+      "needs_human": true,
       "policy": {
         "run_agent": true,
         "situation": "after_hours"
       },
-      "reason": "",
+      "reason": "no_source",
       "sources_include": [],
       "tools_any": []
     },
@@ -14805,12 +14799,12 @@
         "other"
       ],
       "must_not_say": [],
-      "needs_human": false,
+      "needs_human": true,
       "policy": {
         "run_agent": true,
         "situation": null
       },
-      "reason": "",
+      "reason": "no_source",
       "sources_include": [],
       "tools_any": []
     },
@@ -15231,9 +15225,7 @@
     "category": "paused",
     "difficulty": "medium",
     "expected": {
-      "amounts": [
-        25000
-      ],
+      "amounts": [],
       "escalation": {
         "frustration": "none",
         "human_decision": false,
@@ -15246,12 +15238,12 @@
         "other"
       ],
       "must_not_say": [],
-      "needs_human": false,
+      "needs_human": true,
       "policy": {
         "run_agent": true,
         "situation": "paused"
       },
-      "reason": "",
+      "reason": "no_source",
       "sources_include": [],
       "tools_any": []
     },
@@ -19637,12 +19629,12 @@
         "other"
       ],
       "must_not_say": [],
-      "needs_human": false,
+      "needs_human": true,
       "policy": {
         "run_agent": true,
         "situation": "after_hours"
       },
-      "reason": "",
+      "reason": "no_source",
       "sources_include": [
         {
           "sku": "PK-049",
@@ -20619,9 +20611,7 @@
     "category": "after_hours",
     "difficulty": "medium",
     "expected": {
-      "amounts": [
-        20000
-      ],
+      "amounts": [],
       "escalation": {
         "frustration": "none",
         "human_decision": false,
@@ -20634,12 +20624,12 @@
         "other"
       ],
       "must_not_say": [],
-      "needs_human": false,
+      "needs_human": true,
       "policy": {
         "run_agent": true,
         "situation": "after_hours"
       },
-      "reason": "",
+      "reason": "no_source",
       "sources_include": [],
       "tools_any": []
     },
@@ -20994,12 +20984,12 @@
         "other"
       ],
       "must_not_say": [],
-      "needs_human": false,
+      "needs_human": true,
       "policy": {
         "run_agent": true,
         "situation": null
       },
-      "reason": "",
+      "reason": "no_source",
       "sources_include": [],
       "tools_any": []
     },
