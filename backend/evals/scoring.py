@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
-from collections.abc import Mapping
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from statistics import median
 
@@ -161,6 +163,98 @@ def percentile(values: list[int], p: float) -> int | None:
         return None
     ordered = sorted(values)
     return ordered[min(len(ordered) - 1, max(0, round(p * (len(ordered) - 1))))]
+
+
+def wilson_ci(ok: int, n: int, *, z: float = 1.959963984540054) -> tuple[float, float] | None:
+    """Khoảng tin cậy Wilson (mặc định 95%) cho tỉ lệ `ok / n`; ổn định cả khi `n` nhỏ."""
+    if n <= 0:
+        return None
+    p = ok / n
+    z2 = z * z
+    denom = 1.0 + z2 / n
+    center = (p + z2 / (2.0 * n)) / denom
+    half = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * n)) / n)) / denom
+    return max(0.0, center - half), min(1.0, center + half)
+
+
+def mcnemar_exact_p(improved: int, regressed: int) -> float:
+    """Giá trị p hai phía của kiểm định McNemar trên cặp khác biệt `(improved, regressed)`."""
+    n = improved + regressed
+    if n == 0:
+        return 1.0
+    k = min(improved, regressed)
+    if n <= 200:
+        tail = sum(math.comb(n, i) for i in range(k + 1)) * (0.5**n)
+        return min(1.0, 2.0 * tail)
+    diff = abs(improved - regressed) - 1.0
+    if diff <= 0:
+        return 1.0
+    chi2 = (diff * diff) / n
+    return math.erfc(math.sqrt(chi2 / 2.0))
+
+
+def mcnemar_compare(
+    run_a: Mapping[str, Mapping[str, bool | None]],
+    run_b: Mapping[str, Mapping[str, bool | None]],
+) -> dict[str, dict]:
+    """So sánh hai lần chạy A vs B theo từng cặp `task_id` cho mọi chiều trong `DIMENSIONS`."""
+    shared_ids = sorted(set(run_a) & set(run_b))
+    out: dict[str, dict] = {}
+    for dim in DIMENSIONS:
+        paired = a_ok = b_ok = improved = regressed = 0
+        for tid in shared_ids:
+            va = run_a[tid].get(dim)
+            vb = run_b[tid].get(dim)
+            if va is None or vb is None:
+                continue
+            paired += 1
+            a_bool, b_bool = bool(va), bool(vb)
+            a_ok += int(a_bool)
+            b_ok += int(b_bool)
+            if not a_bool and b_bool:
+                improved += 1
+            elif a_bool and not b_bool:
+                regressed += 1
+        out[dim] = {
+            "paired": paired,
+            "a_ok": a_ok,
+            "b_ok": b_ok,
+            "improved": improved,
+            "regressed": regressed,
+            "p_value": round(mcnemar_exact_p(improved, regressed), 4),
+        }
+    return out
+
+
+def partition_tasks(tasks: Sequence[dict], holdout_ratio: float = 0.25) -> dict[str, str]:
+    """Tách phân tầng xác định `dev` / `holdout` theo `category` (dùng sha256 của `id`)."""
+    if not 0.0 <= holdout_ratio < 1.0:
+        raise ValueError("holdout_ratio must be in [0, 1)")
+    by_cat: dict[str, list[str]] = defaultdict(list)
+    for task in tasks:
+        by_cat[task["category"]].append(task["id"])
+    split_map: dict[str, str] = {}
+    for ids in by_cat.values():
+        ordered = sorted(ids, key=lambda tid: hashlib.sha256(tid.encode("utf-8")).hexdigest())
+        n = len(ordered)
+        holdout_n = round(n * holdout_ratio)
+        if holdout_ratio > 0 and n >= 4 and holdout_n == 0:
+            holdout_n = 1
+        holdout_ids = set(ordered[:holdout_n])
+        for tid in ordered:
+            split_map[tid] = "holdout" if tid in holdout_ids else "dev"
+    return split_map
+
+
+def filter_tasks_by_split(
+    tasks: Sequence[dict], split: str, holdout_ratio: float = 0.25
+) -> list[dict]:
+    if split == "all":
+        return list(tasks)
+    if split not in ("dev", "holdout"):
+        raise ValueError(f"unknown split: {split}")
+    mapping = partition_tasks(tasks, holdout_ratio=holdout_ratio)
+    return [t for t in tasks if mapping[t["id"]] == split]
 
 
 def summary(rows: list[tuple[dict, Outcome, Score]]) -> dict:
