@@ -1,0 +1,9 @@
+# Trivy ignore policy.
+# Only add temporary exceptions with a documented reason and expiration date:
+#
+# vulnerabilities:
+#   - id: CVE-YYYY-NNNN
+#     expired_at: 2026-12-31
+#     statement: Waiting for upstream patch in <package>
+vulnerabilities: []
+misconfigurations: []

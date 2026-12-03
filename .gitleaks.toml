@@ -1,0 +1,13 @@
+title = "Atlas Gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore synthetic credentials in automated test suites and local examples"
+paths = [
+  '''^backend/tests/''',
+  '''^e2e/''',
+  '''\.test\.ts$''',
+  '''\.example$''',
+]
