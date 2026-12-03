@@ -1,5 +1,6 @@
 """Integration tests: tạo và cập nhật cấu hình Widget Webchat qua `/api/v1/channels` (PR 7)."""
 
+from .conftest import TEST_SETTINGS
 from .test_staff_api import CSRF, logged_in
 
 
@@ -23,6 +24,7 @@ async def test_create_and_update_webchat_widget_updates_csp_immediately(
     ch = created.json()
     assert ch["provider"] == "webchat"
     assert ch["public_key"].startswith("wc_")
+    assert ch["chat_url"] == f"{TEST_SETTINGS['public_origin']}/c/{ch['public_key']}"
     assert ch["allowed_origins"] == ["https://shop-a.vn", "http://localhost:5500"]
     assert ch["public_config"] == {
         "greeting": "Chào bạn đến Shop A!",

@@ -11,6 +11,7 @@ from app.modules.integration.domain.channels import (
     MAX_SECRET_LENGTH,
     MIN_SECRET_LENGTH,
     InvalidChannelInput,
+    build_standalone_chat_url,
     build_webhook_url,
     normalize_allowed_origins,
     normalize_page_id,
@@ -72,6 +73,16 @@ def test_build_webhook_url():
     assert (
         build_webhook_url("https://api.shop.vn/", "zalo_oa") == "https://api.shop.vn/webhooks/zalo"
     )
+
+
+def test_build_standalone_chat_url():
+    assert (
+        build_standalone_chat_url("https://chat.shop.vn/", "wc_abc123")
+        == "https://chat.shop.vn/c/wc_abc123"
+    )
+    assert build_standalone_chat_url("", "wc_abc123") == "/c/wc_abc123"
+    assert build_standalone_chat_url("https://chat.shop.vn", None) is None
+    assert build_standalone_chat_url("https://chat.shop.vn", "   ") is None
 
 
 def test_channels_manage_rbac():

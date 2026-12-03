@@ -150,6 +150,34 @@ async def test_iframe_page_direct_access_diagnostics_only_for_document(client, s
     assert f"frame-ancestors {HOST_SITE}" in iframe_bad.headers["content-security-policy"]
 
 
+# ---------- GET /c/{key} (standalone chat page) ----------
+
+
+async def test_standalone_chat_page_works_without_allowlist_and_blocks_framing(
+    client, session_factory
+):
+    _, _, key = await connection(session_factory, origins=[])
+    r = await client.get(f"/c/{key}")
+    assert r.status_code == 200
+    assert "/widget/app.js" in r.text
+    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+    assert r.headers["x-frame-options"] == "DENY"
+    assert r.headers["referrer-policy"] == "no-referrer"
+    assert r.headers["x-content-type-options"] == "nosniff"
+
+    # Khách mở từ /c/{key} vẫn mở phiên và gửi tin bình thường qua Origin = public_origin.
+    token = await token_for(client, key)
+    sent = await send(client, token, "chào shop từ link bio")
+    assert sent.status_code == 201
+
+
+@pytest.mark.parametrize("kwargs", [{"status": "disabled"}, {"tenant": "suspended"}])
+async def test_standalone_chat_page_rejects_inactive_or_unknown(client, session_factory, kwargs):
+    _, _, key = await connection(session_factory, **kwargs)
+    assert (await client.get(f"/c/{key}")).status_code == 404
+    assert (await client.get("/c/wpk_nope")).status_code == 404
+
+
 # ---------- sessions ----------
 
 
