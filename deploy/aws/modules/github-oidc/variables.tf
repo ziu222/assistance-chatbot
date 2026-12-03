@@ -19,11 +19,6 @@ variable "allowed_branch" {
   description = "Git branch allowed to deploy via OIDC."
 }
 
-variable "ecs_cluster_arn" {
-  type        = string
-  description = "Target ECS cluster ARN."
-}
-
 variable "ecs_service_arns" {
   type        = list(string)
   description = "Target ECS service ARNs."

@@ -77,7 +77,6 @@ module "github_oidc" {
   project                     = var.project
   environment                 = var.environment
   github_repository           = var.github_repository
-  ecs_cluster_arn             = module.ecs.cluster_arn
   ecs_service_arns            = module.ecs.service_arns
   ecs_task_execution_role_arn = module.ecs.execution_role_arn
   ecs_task_role_arn           = module.ecs.task_role_arn
