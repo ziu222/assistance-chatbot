@@ -9,11 +9,14 @@ COPY index.html tsconfig.json vite.config.ts ./
 COPY src ./src
 RUN npm run build
 
-# Stage 2: Serve static SPA with unprivileged Nginx (port 8080)
-FROM nginxinc/nginx-unprivileged:stable-alpine AS runtime
+# Stage 2: Serve static SPA with minimal unprivileged Nginx (port 8080)
+FROM nginxinc/nginx-unprivileged:alpine-slim AS runtime
 LABEL org.opencontainers.image.source="https://github.com/ziu222/assistance-chatbot" \
       org.opencontainers.image.description="Atlas admin inbox React SPA served via unprivileged Nginx" \
       org.opencontainers.image.licenses="MIT"
+
+USER 0
+RUN apk upgrade --no-cache
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
