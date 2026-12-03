@@ -5,6 +5,10 @@
 <h1 align="center">Atlas</h1>
 
 <p align="center">
+  <strong>English</strong> · <a href="README.vi.md">Tiếng Việt</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ziu222/assistance-chatbot/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI"></a>
   <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/ziu222/assistance-chatbot/codeql.yml?branch=main&style=flat-square&logo=github&logoColor=white&label=CodeQL" alt="CodeQL"></a>
   <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/security.yml"><img src="https://img.shields.io/github/actions/workflow/status/ziu222/assistance-chatbot/security.yml?branch=main&style=flat-square&logo=trivy&logoColor=white&label=Security" alt="Security"></a>
@@ -126,22 +130,16 @@ Once `send_ai_reply` commits the bot message (idempotent key `ai:<draft_id>`), A
 
 ## Documentation Index
 
-- **Design specs**:
-  - [Step 1 — Webchat ↔ Inbox Inbound Pipeline](docs/design/01-webchat-inbound-pipeline.md)
-  - [Step 2 — Agent Runtime from Versioned Templates](docs/design/02-agent-from-template.md)
-  - [Ordering Flow & Unified Multi-Channel Inbox](docs/design/03-order-flow-and-unified-inbox.md)
-  - [Step 3 — Shadow Comparison & Calibrated Judge](docs/design/04-shadow-comparison.md)
-  - [Step 4 — Learning via Versioned Knowledge Releases](docs/design/05-learning.md)
-  - [Step 5 — Per-Intent Autopilot Behind Send Gate](docs/design/06-autopilot.md)
-- **Key ADRs**:
-  - [ADR-0008 Queue & Background Processing](docs/adr/0008-queue-and-background-processing.md) · [ADR-0009 Versioned Templates & Mode Ladder](docs/adr/0009-versioned-templates-and-mode-ladder.md) · [ADR-0010 Deterministic Agent Loop](docs/adr/0010-own-agent-loop-deterministic-workflow.md)
-  - [ADR-0031 Conversation Policy Before Agent](docs/adr/0031-conversation-policy-before-agent.md) · [ADR-0033 Single Send Gate](docs/adr/0033-single-send-gate-for-automatic-messages.md) · [ADR-0037 Shadow & Calibrated Judge](docs/adr/0037-shadow-comparison-and-calibrated-judge.md) · [ADR-0038 Learning Knowledge Releases](docs/adr/0038-learning-through-reviewed-knowledge-releases.md) · [ADR-0039 Per-Intent Autopilot](docs/adr/0039-per-intent-autopilot-behind-send-gate.md)
-- **Guides, Embed & Operations**:
-  - [Try it yourself: End-to-End Pipeline Guide](docs/guides/01-test-pipeline.md)
-  - [Website Embed Recipes (WordPress, Haravan, Sapo, Shopify, Wix, Webflow, SPA)](docs/embed/README.md)
-  - [Production Operations & Incident Runbook](docs/ops/runbook.md) · [Outbox Runbook](docs/runbooks/outbox.md)
-  - [Deployment Topologies](deploy/README.md) · [Zero-Cost Live Demo Stack ($0/mo)](deploy/free-stack/README.md) · [AWS Production Terraform Blueprint](deploy/aws/README.md)
-  - [Security Policy](SECURITY.md) · [Changelog](CHANGELOG.md)
+Start at the **[Documentation Hub](docs/README.md)** or jump directly to a layer:
+
+| Layer | Hub / Entry Point | Highlights |
+| --- | --- | --- |
+| **Design Specs** | [docs/design/README.md](docs/design/README.md) | 6 step-by-step specs (`01` Webchat → `02` Agent → `03` Orders & Multi-Channel → `04` Shadow → `05` Learning → `06` Autopilot) |
+| **Key ADRs** | [docs/adr/README.md](docs/adr/README.md) | 22 immutable ADRs (`ADR-0008` – `ADR-0039`) grouped into 5 architectural domains |
+| **Modular Guides** | [docs/guides/README.md](docs/guides/README.md) | [01 Pipeline](docs/guides/01-test-pipeline.md) · [02 Local Dev](docs/guides/02-local-development.md) · [03 Channels](docs/guides/03-channel-integrations.md) · [04 Evals](docs/guides/04-running-evals.md) · [05 Deploy & Release](docs/guides/05-deployment-and-release.md) |
+| **Evals & Datasets** | [docs/evals/README.md](docs/evals/README.md) | **515** `sim_shop` tasks (**20** categories, **12** shops across Beauty/Fashion/Home/Tech, **8** personas), **32** Judge golden pairs, **13** eval reports, Wilson 95% CI & McNemar test |
+| **Embed Recipes** | [docs/embed/README.md](docs/embed/README.md) | WordPress, Haravan, Sapo, Shopify, Wix, Webflow, HTML/SPA |
+| **Ops & Deployment** | [docs/ops/runbook.md](docs/ops/runbook.md) · [deploy/README.md](deploy/README.md) | [Zero-Cost Live Demo ($0/mo)](deploy/free-stack/README.md) · [AWS Terraform Blueprint](deploy/aws/README.md) · [Outbox Runbook](docs/runbooks/outbox.md) · [Security Policy](SECURITY.md) · [Changelog](CHANGELOG.md) |
 
 ---
 
