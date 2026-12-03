@@ -5,8 +5,18 @@
 <h1 align="center">Atlas</h1>
 
 <p align="center">
-  <strong>AI customer-support agents with a human in the loop, built for small businesses.</strong><br/>
-  Customers chat through an isolated web widget; staff reply from a unified inbox; an AI agent earns autonomy step by step along a measured trust ladder.
+  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/ci.yml"><img src="https://github.com/ziu222/assistance-chatbot/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/codeql.yml"><img src="https://github.com/ziu222/assistance-chatbot/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
+  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/security.yml"><img src="https://github.com/ziu222/assistance-chatbot/actions/workflows/security.yml/badge.svg" alt="Security"></a>
+  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/images.yml"><img src="https://github.com/ziu222/assistance-chatbot/actions/workflows/images.yml/badge.svg" alt="Images"></a>
+  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/infra.yml"><img src="https://github.com/ziu222/assistance-chatbot/actions/workflows/infra.yml/badge.svg" alt="Infra"></a>
+  <a href="https://github.com/ziu222/assistance-chatbot/releases"><img src="https://img.shields.io/github/v/release/ziu222/assistance-chatbot?display_name=tag" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+</p>
+
+<p align="center">
+  <strong>Multi-tenant AI customer-support &amp; order platform with a human in the loop.</strong><br/>
+  Customers chat via an isolated Shadow DOM widget, standalone link (<code>/c/{key}</code>), Facebook Messenger, or Zalo OA; staff reply from a unified inbox; an AI agent earns autonomy step by step along a measured trust ladder.
 </p>
 
 ---
@@ -104,14 +114,13 @@ Once `send_ai_reply` commits the bot message (idempotent key `ai:<draft_id>`), A
 
 | Directory | Contents |
 |---|---|
-| `backend/` | FastAPI modular monolith (Clean Architecture), Alembic migrations, background workers, unit & integration tests against real PostgreSQL |
-| `widget/` | `loader.js` + isolated React chat widget running inside the customer iframe |
-| `frontend/` | Admin inbox (React, TypeScript, TanStack Query, Feature-Sliced Design) |
+| `backend/` | FastAPI modular monolith (Clean Architecture), Alembic migrations, background workers, unit & integration tests against real PostgreSQL (`884+` tests), LLM eval harness |
+| `widget/` | `loader.js` (`< 2 kB` gzip, `window.AtlasChat` API) + isolated React chat widget running inside the customer iframe (`/w/{key}`) or standalone page (`/c/{key}`) |
+| `frontend/` | Admin inbox (React, TypeScript, TanStack Query, Feature-Sliced Design) + `vercel.json` |
 | `e2e/` | Playwright end-to-end suite covering widget ↔ inbox flows |
-| `docs/design/` | End-to-end design specs for Steps 1–5 |
-| `docs/adr/` | Architecture Decision Records (`ADR-0008` through `ADR-0039`) |
-| `docs/diagrams/` | Auto-generated interactive HTML diagrams and Archify JSON specs |
-| `docs/runbooks/` | Operational runbooks (e.g., outbox recovery) |
+| `deploy/` | Infrastructure layer isolated from app code: `local/` (Compose + Observability), `free-stack/` ($0 Live Demo), `observability/` (Prometheus + Grafana), `aws/` (modular Terraform ECS/RDS/ElastiCache/OIDC) |
+| `scripts/release/` | SemVer tag validation & deterministic release packager (`SHA256SUMS.txt` + loader size budget gate) |
+| `docs/` | Design specs (`design/`), ADRs (`adr/`), embed recipes (`embed/`), eval reports (`evals/`), and operations runbooks (`ops/`, `runbooks/`) |
 
 ---
 
@@ -127,9 +136,12 @@ Once `send_ai_reply` commits the bot message (idempotent key `ai:<draft_id>`), A
 - **Key ADRs**:
   - [ADR-0008 Queue & Background Processing](docs/adr/0008-queue-and-background-processing.md) · [ADR-0009 Versioned Templates & Mode Ladder](docs/adr/0009-versioned-templates-and-mode-ladder.md) · [ADR-0010 Deterministic Agent Loop](docs/adr/0010-own-agent-loop-deterministic-workflow.md)
   - [ADR-0031 Conversation Policy Before Agent](docs/adr/0031-conversation-policy-before-agent.md) · [ADR-0033 Single Send Gate](docs/adr/0033-single-send-gate-for-automatic-messages.md) · [ADR-0037 Shadow & Calibrated Judge](docs/adr/0037-shadow-comparison-and-calibrated-judge.md) · [ADR-0038 Learning Knowledge Releases](docs/adr/0038-learning-through-reviewed-knowledge-releases.md) · [ADR-0039 Per-Intent Autopilot](docs/adr/0039-per-intent-autopilot-behind-send-gate.md)
-- **Guides & Runbooks**:
+- **Guides, Embed & Operations**:
   - [Try it yourself: End-to-End Pipeline Guide](docs/guides/01-test-pipeline.md)
-  - [Outbox Runbook](docs/runbooks/outbox.md)
+  - [Website Embed Recipes (WordPress, Haravan, Sapo, Shopify, Wix, Webflow, SPA)](docs/embed/README.md)
+  - [Production Operations & Incident Runbook](docs/ops/runbook.md) · [Outbox Runbook](docs/runbooks/outbox.md)
+  - [Deployment Topologies](deploy/README.md) · [Zero-Cost Live Demo Stack ($0/mo)](deploy/free-stack/README.md) · [AWS Production Terraform Blueprint](deploy/aws/README.md)
+  - [Security Policy](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 ---
 
@@ -203,9 +215,24 @@ E2E starts the API, worker, sample host page, and admin app automatically; it re
 
 ---
 
+## Security, Packaging, Release & Deployment
+
+- **Supply-Chain & Static Security (GitHub Actions, all actions pinned to full commit SHAs):**
+  - **CodeQL SAST** (`python`, `javascript-typescript`), **Trivy** (`fs`, `config`, container images → SARIF uploaded to GitHub Security tab), **Gitleaks** secret scanning, `pip-audit`, `npm audit`, and weekly **Dependabot** updates.
+- **Container Packages (GHCR):**
+  - Multi-stage non-root images (`ghcr.io/ziu222/assistance-chatbot-backend` with `UID 10001` & embedded widget; `ghcr.io/ziu222/assistance-chatbot-frontend` on `nginx-unprivileged:alpine-slim`) published with **SPDX SBOM** and **SLSA Build Provenance** attestations.
+- **SemVer Release Pipeline:**
+  - Automated **Release Drafter**, **Release Gate** (`loader.js <= 4 kB` gzip budget + checksum verification + clean-tree assertion), and tag-triggered **GitHub Releases** attaching `loader-vX.Y.Z.js`, `atlas-widget-vX.Y.Z.tar.gz`, version-pinned `compose.prod.yaml`, and `SHA256SUMS.txt`.
+- **Deployment Topologies (`deploy/`):**
+  - **Local Full-Stack & Observability:** `docker compose -f deploy/local/compose.prod.yaml -f deploy/local/compose.observability.yaml up --build -d` (includes Prometheus + Grafana pre-provisioned with `atlas-overview.json`).
+  - **Zero-Cost Live Demo (`$0/mo`):** [deploy/free-stack/README.md](deploy/free-stack/README.md) (Vercel + Cloudflare + Render + Supabase PostgreSQL 17 + Upstash Redis).
+  - **AWS Production IaC (CI-validated):** [deploy/aws/README.md](deploy/aws/README.md) — modular Terraform (`network`, `database`, `ecs`, `github-oidc`) validated with `terraform fmt/validate`, `tflint`, and `trivy config`.
+
+---
+
 ## Operations
 
-- **Health checks**: `/health` (process liveness), `/health/ready` (database readiness; reports Redis status without failing readiness when Redis is temporarily down).
-- **Metrics**: API `/metrics`, worker `:9101/metrics` (internal).
+- **Health checks**: `/healthz` (process liveness), `/health/ready` (database readiness; reports Redis status without failing readiness when Redis is temporarily down).
+- **Metrics**: API `/metrics` (`:8000`), worker `:9101/metrics`, agent-worker `:9102/metrics` (scraped by `deploy/observability/prometheus/prometheus.yml`).
 - **Structured logging**: One-line JSON logs tagged with `trace_id`; never logs message content, tokens, or IPs.
-- **Runbooks**: [docs/runbooks/outbox.md](docs/runbooks/outbox.md).
+- **Runbooks**: [docs/ops/runbook.md](docs/ops/runbook.md) · [docs/runbooks/outbox.md](docs/runbooks/outbox.md).
