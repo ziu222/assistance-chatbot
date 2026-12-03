@@ -1,0 +1,7 @@
+aws_region          = "ap-southeast-1"
+azs                 = ["ap-southeast-1a", "ap-southeast-1b"]
+acm_certificate_arn = "arn:aws:acm:ap-southeast-1:123456789012:certificate/replace-me"
+backend_image       = "ghcr.io/ziu222/assistance-chatbot-backend:1.0.0"
+public_origin       = "https://api.atlas-demo.example"
+staff_origin        = "https://admin.atlas-demo.example"
+github_repository   = "ziu222/assistance-chatbot"
