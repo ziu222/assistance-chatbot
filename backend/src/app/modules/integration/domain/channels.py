@@ -4,7 +4,7 @@ import hashlib
 import re
 import unicodedata
 
-from app.modules.integration.domain.origin import valid_origins
+from app.modules.integration.domain.origin import is_wildcard_origin, valid_origins
 
 MAX_PAGE_ID_LENGTH = 128
 MIN_SECRET_LENGTH = 8
@@ -75,7 +75,7 @@ def build_webhook_url(public_origin: str, provider: str) -> str | None:
     return f"{origin}{path}" if origin else path
 
 
-def normalize_allowed_origins(raw: list[str]) -> list[str]:
+def normalize_allowed_origins(raw: list[str], *, allow_wildcard: bool = False) -> list[str]:
     """Kiểm tra và chuẩn hóa danh sách origin được phép nhúng widget (1..10 origin hợp lệ)."""
     if not isinstance(raw, list) or not raw:
         raise InvalidChannelInput("allowed_origins must contain at least one origin")
@@ -84,10 +84,14 @@ def normalize_allowed_origins(raw: list[str]) -> list[str]:
     cleaned: list[str] = []
     seen: set[str] = set()
     for item in raw:
-        parsed = valid_origins([item])
+        parsed = valid_origins([item], allow_wildcard=True)
         if not parsed:
             raise InvalidChannelInput(f"invalid origin: {item!r}")
         origin = parsed[0]
+        if is_wildcard_origin(origin) and not allow_wildcard:
+            raise InvalidChannelInput(
+                "wildcard origin requires explicit opt-in (allow_wildcard=true)"
+            )
         if origin not in seen:
             seen.add(origin)
             cleaned.append(origin)
