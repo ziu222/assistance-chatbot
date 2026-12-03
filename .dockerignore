@@ -1,0 +1,42 @@
+# Version control & editor
+.git
+.github
+.vscode
+.idea
+*.log
+
+# AI tooling & local-only docs/notes
+.agents
+.claude
+.codex
+.cursor
+.gemini
+.windsurf
+.firecrawl
+docs/plans
+notebooks
+reports
+research_notes
+PROJECT_CONTEXT.md
+CLAUDE.md
+CONTRIBUTING.md
+
+# Secrets & local envs
+.env
+.env.*
+!.env.example
+
+# Python caches & tests
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+**/.venv
+backend/tests
+backend/evals
+
+# Node & E2E
+**/node_modules
+frontend/dist
+widget/dist
+e2e

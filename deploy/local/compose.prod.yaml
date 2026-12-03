@@ -1,0 +1,116 @@
+name: atlas-prod
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-atlas}:${POSTGRES_PASSWORD:-atlas}@postgres:5432/${POSTGRES_DB:-atlas}
+  REDIS_URL: redis://redis:6379/0
+  PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8000}
+  STAFF_ORIGIN: ${STAFF_ORIGIN:-http://localhost:8080}
+  WEBCHAT_TOKEN_SECRETS: ${WEBCHAT_TOKEN_SECRETS:?Set WEBCHAT_TOKEN_SECRETS JSON}
+  CHANNEL_CREDENTIALS_KEY: ${CHANNEL_CREDENTIALS_KEY:-}
+  CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  LLM_BASE_URL: ${LLM_BASE_URL:-}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-atlas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-atlas}
+      POSTGRES_DB: ${POSTGRES_DB:-atlas}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-atlas} -d ${POSTGRES_DB:-atlas}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+    image: ${ATLAS_BACKEND_IMAGE:-ghcr.io/ziu222/assistance-chatbot-backend:latest}
+    command: ["alembic", "upgrade", "head"]
+    environment: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+    image: ${ATLAS_BACKEND_IMAGE:-ghcr.io/ziu222/assistance-chatbot-backend:latest}
+    restart: unless-stopped
+    environment: *backend-env
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+    image: ${ATLAS_BACKEND_IMAGE:-ghcr.io/ziu222/assistance-chatbot-backend:latest}
+    command: ["python", "-m", "app.entrypoints.worker"]
+    restart: unless-stopped
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  agent-worker:
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+    image: ${ATLAS_BACKEND_IMAGE:-ghcr.io/ziu222/assistance-chatbot-backend:latest}
+    command: ["python", "-m", "app.entrypoints.agent_worker"]
+    restart: unless-stopped
+    environment: *backend-env
+    profiles: ["ai"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  frontend:
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+    image: ${ATLAS_FRONTEND_IMAGE:-ghcr.io/ziu222/assistance-chatbot-frontend:latest}
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:
