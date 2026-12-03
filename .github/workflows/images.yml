@@ -117,6 +117,7 @@ jobs:
           format: spdx-json
           output-file: sbom-${{ matrix.name }}.spdx.json
           upload-artifact: true
+          upload-release-assets: false
 
       - name: Attest SLSA build provenance
         if: github.event_name != 'pull_request'
