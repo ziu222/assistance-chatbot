@@ -198,9 +198,20 @@ export function formatChannelError(error: unknown): string {
 }
 
 const ORIGIN_RE = /^https?:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/;
+const WILDCARD_ORIGIN_RE =
+  /^https:\/\/\*\.[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:\d{1,5})?$/;
+
+/** Kiểm tra một origin đã chuẩn hóa có phải wildcard một cấp (`https://*.domain.tld`) hay không. */
+export function isWildcardOrigin(origin: string): boolean {
+  return WILDCARD_ORIGIN_RE.test(origin.trim().toLowerCase().replace(/\/+$/, ""));
+}
 
 /** Tách và kiểm tra danh sách origin được phép nhúng widget (mỗi dòng hoặc dấu phẩy một origin). */
-export function parseOriginsInput(raw: string): { ok: true; origins: string[] } | { ok: false; message: string } {
+export function parseOriginsInput(
+  raw: string,
+  options?: { allowWildcard?: boolean },
+): { ok: true; origins: string[]; hasWildcard: boolean } | { ok: false; message: string } {
+  const allowWildcard = Boolean(options?.allowWildcard);
   const parts = raw
     .split(/[\n,]/)
     .map((s) => s.trim().toLowerCase().replace(/\/+$/, ""))
@@ -212,16 +223,39 @@ export function parseOriginsInput(raw: string): { ok: true; origins: string[] } 
     return { ok: false, message: "Tối đa 10 tên miền cho mỗi widget." };
   }
   const unique: string[] = [];
+  let hasWildcard = false;
   for (const p of parts) {
-    if (!ORIGIN_RE.test(p)) {
+    const isWildcard = WILDCARD_ORIGIN_RE.test(p);
+    if (isWildcard) {
+      if (!allowWildcard) {
+        return {
+          ok: false,
+          message: `Tên miền wildcard "${p}" cần tích chọn xác nhận cho phép wildcard subdomain trước khi lưu.`,
+        };
+      }
+      hasWildcard = true;
+    } else if (!ORIGIN_RE.test(p)) {
       return {
         ok: false,
-        message: `Tên miền "${p}" chưa đúng dạng scheme://host[:port] (không chứa đường dẫn).`,
+        message: `Tên miền "${p}" chưa đúng dạng scheme://host[:port] (hoặc wildcard một cấp https://*.domain.vn, không chứa đường dẫn).`,
       };
     }
     if (!unique.includes(p)) unique.push(p);
   }
-  return { ok: true, origins: unique };
+  return { ok: true, origins: unique, hasWildcard };
+}
+
+/** Định dạng trạng thái tín hiệu nhúng thụ động hiển thị trên trang Kênh bán hàng. */
+export function formatEmbedHealth(
+  lastSeenOrigin?: string | null,
+  lastSeenAt?: string | null,
+): { seen: boolean; text: string } {
+  if (!lastSeenOrigin || !lastSeenAt) {
+    return { seen: false, text: "Chưa thấy trang nào nhúng" };
+  }
+  const parsed = new Date(lastSeenAt);
+  const when = Number.isNaN(parsed.getTime()) ? lastSeenAt : parsed.toLocaleString("vi-VN");
+  return { seen: true, text: `Đã nhận tín hiệu từ ${lastSeenOrigin} lúc ${when}` };
 }
 
 /** Dựng đoạn mã nhúng `<script>` an toàn cho widget webchat. */

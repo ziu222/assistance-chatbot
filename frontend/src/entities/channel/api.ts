@@ -14,7 +14,10 @@ export type ChannelConnection = {
   webhook_url: string | null;
   created_at: string;
   allowed_origins?: string[];
+  allow_wildcard?: boolean;
   public_config?: { greeting?: string; privacy_url?: string };
+  last_seen_origin?: string | null;
+  last_seen_at?: string | null;
 };
 
 export type ChannelListResponse = {
@@ -25,6 +28,7 @@ export type ChannelListResponse = {
 
 export type CreateWebchatInput = {
   allowed_origins: string[];
+  allow_wildcard?: boolean;
   greeting?: string;
   privacy_url?: string;
 };
@@ -51,6 +55,7 @@ export type UpdateChannelInput = {
   app_secret?: string;
   verify_token?: string;
   allowed_origins?: string[];
+  allow_wildcard?: boolean;
   greeting?: string;
   privacy_url?: string;
   app_id?: string;
@@ -121,6 +126,7 @@ export function useUpdateChannel() {
       if (body.app_secret !== undefined) payload.app_secret = body.app_secret;
       if (body.verify_token !== undefined) payload.verify_token = body.verify_token;
       if (body.allowed_origins !== undefined) payload.allowed_origins = body.allowed_origins;
+      if (body.allow_wildcard !== undefined) payload.allow_wildcard = body.allow_wildcard;
       if (body.greeting !== undefined) payload.greeting = body.greeting;
       if (body.privacy_url !== undefined) payload.privacy_url = body.privacy_url;
       if (body.app_id !== undefined) payload.app_id = body.app_id;
