@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # Stage 1: Build embeddable widget bundle (loader.js, app.js, app.css)
-FROM node:22-alpine AS widget-builder
+FROM node:22-slim AS widget-builder
 WORKDIR /src/widget
 COPY widget/package.json widget/package-lock.json ./
 RUN npm ci
@@ -17,7 +17,7 @@ ENV UV_COMPILE_BYTECODE=1 \
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY backend/src ./src
-COPY backend/alembic ./alembic
+COPY backend/migrations ./migrations
 COPY backend/alembic.ini ./alembic.ini
 RUN uv sync --frozen --no-dev
 
@@ -33,7 +33,7 @@ RUN groupadd --gid 10001 atlas \
 WORKDIR /app
 COPY --from=python-builder --chown=atlas:atlas /app/.venv /app/.venv
 COPY --from=python-builder --chown=atlas:atlas /app/src /app/src
-COPY --from=python-builder --chown=atlas:atlas /app/alembic /app/alembic
+COPY --from=python-builder --chown=atlas:atlas /app/migrations /app/migrations
 COPY --from=python-builder --chown=atlas:atlas /app/alembic.ini /app/alembic.ini
 COPY --from=widget-builder --chown=atlas:atlas /src/widget/dist /app/widget/dist
 
