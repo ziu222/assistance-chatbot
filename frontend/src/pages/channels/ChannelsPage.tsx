@@ -12,6 +12,7 @@ import {
   MAX_SECRET_LENGTH,
   buildEmbedSnippet,
   formatChannelError,
+  formatEmbedHealth,
   parseOriginsInput,
   validateMessengerCreate,
   validateMessengerRotate,
@@ -41,6 +42,7 @@ function ChannelCard({
 
   const [editingWidget, setEditingWidget] = useState(false);
   const [originsText, setOriginsText] = useState((connection.allowed_origins ?? []).join("\n"));
+  const [allowWildcard, setAllowWildcard] = useState(Boolean(connection.allow_wildcard));
   const [greeting, setGreeting] = useState(connection.public_config?.greeting ?? "");
   const [privacyUrl, setPrivacyUrl] = useState(connection.public_config?.privacy_url ?? "");
   const [widgetError, setWidgetError] = useState<string | null>(null);
@@ -161,6 +163,7 @@ function ChannelCard({
   const canRotate = isMessenger || isZalo;
   const nextStatus = connection.status === "active" ? "disabled" : "active";
   const busy = toggleStatus.isPending || rotateSecrets.isPending;
+  const embedHealth = formatEmbedHealth(connection.last_seen_origin, connection.last_seen_at);
 
   return (
     <li className="card channel-card">
@@ -192,6 +195,10 @@ function ChannelCard({
             </dd>
             <dt className="muted">Tên miền được phép</dt>
             <dd>{(connection.allowed_origins ?? []).join(", ") || "Chưa cấu hình"}</dd>
+            <dt className="muted">Tín hiệu nhúng</dt>
+            <dd>
+              <span className={embedHealth.seen ? "" : "muted"}>{embedHealth.text}</span>
+            </dd>
             {connection.public_key && (
               <>
                 <dt className="muted">Mã nhúng</dt>
@@ -260,6 +267,7 @@ function ChannelCard({
                 setWidgetError(null);
                 setWidgetSuccess(null);
                 setOriginsText((connection.allowed_origins ?? []).join("\n"));
+                setAllowWildcard(Boolean(connection.allow_wildcard));
                 setGreeting(connection.public_config?.greeting ?? "");
                 setPrivacyUrl(connection.public_config?.privacy_url ?? "");
                 setEditingWidget((v) => !v);
@@ -279,7 +287,7 @@ function ChannelCard({
               onSubmit={(e) => {
                 e.preventDefault();
                 setWidgetSuccess(null);
-                const parsed = parseOriginsInput(originsText);
+                const parsed = parseOriginsInput(originsText, { allowWildcard });
                 if (!parsed.ok) {
                   setWidgetError(parsed.message);
                   return;
@@ -293,6 +301,7 @@ function ChannelCard({
                   {
                     id: connection.id,
                     allowed_origins: parsed.origins,
+                    allow_wildcard: allowWildcard,
                     greeting: greeting.trim(),
                     privacy_url: privacyUrl.trim(),
                   },
@@ -314,6 +323,21 @@ function ChannelCard({
                   onChange={(e) => setOriginsText(e.target.value)}
                 />
               </label>
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={allowWildcard}
+                  onChange={(e) => setAllowWildcard(e.target.checked)}
+                />
+                <span>Cho phép wildcard subdomain một cấp (vd: https://*.shop.vn)</span>
+              </label>
+              {allowWildcard && (
+                <p className="channel-notice warn" role="note">
+                  <strong>Cảnh báo bảo mật:</strong> Mọi subdomain một cấp dưới tên miền wildcard đều có thể
+                  nhúng widget. Hãy kiểm tra và xóa các bản ghi DNS cũ không dùng để tránh rủi ro{" "}
+                  <em>subdomain takeover</em>.
+                </p>
+              )}
               <label>
                 Lời chào mở đầu trên widget (tùy chọn)
                 <input
@@ -600,6 +624,7 @@ export function ChannelsPage({ canManage }: { canManage: boolean }) {
   const items = list.data?.items ?? [];
   const createWebchat = useCreateWebchatChannel();
   const [newOrigins, setNewOrigins] = useState("");
+  const [newAllowWildcard, setNewAllowWildcard] = useState(false);
   const [newGreeting, setNewGreeting] = useState("");
   const [newPrivacyUrl, setNewPrivacyUrl] = useState("");
   const [webchatError, setWebchatError] = useState<string | null>(null);
@@ -609,7 +634,7 @@ export function ChannelsPage({ canManage }: { canManage: boolean }) {
     e.preventDefault();
     setWebchatSuccess(null);
     createWebchat.reset();
-    const parsed = parseOriginsInput(newOrigins);
+    const parsed = parseOriginsInput(newOrigins, { allowWildcard: newAllowWildcard });
     if (!parsed.ok) {
       setWebchatError(parsed.message);
       return;
@@ -622,12 +647,14 @@ export function ChannelsPage({ canManage }: { canManage: boolean }) {
     createWebchat.mutate(
       {
         allowed_origins: parsed.origins,
+        allow_wildcard: newAllowWildcard,
         greeting: newGreeting.trim() || undefined,
         privacy_url: newPrivacyUrl.trim() || undefined,
       },
       {
         onSuccess: () => {
           setNewOrigins("");
+          setNewAllowWildcard(false);
           setNewGreeting("");
           setNewPrivacyUrl("");
           setWebchatSuccess("Đã tạo Widget Webchat mới. Sao chép mã nhúng ở danh sách trên để gắn vào website.");
@@ -763,6 +790,21 @@ export function ChannelsPage({ canManage }: { canManage: boolean }) {
               onChange={(e) => setNewOrigins(e.target.value)}
             />
           </label>
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={newAllowWildcard}
+              onChange={(e) => setNewAllowWildcard(e.target.checked)}
+            />
+            <span>Cho phép wildcard subdomain một cấp (vd: https://*.shop.vn)</span>
+          </label>
+          {newAllowWildcard && (
+            <p className="channel-notice warn" role="note">
+              <strong>Cảnh báo bảo mật:</strong> Mọi subdomain một cấp dưới tên miền wildcard đều có thể
+              nhúng widget. Hãy kiểm tra và xóa các bản ghi DNS cũ không dùng để tránh rủi ro{" "}
+              <em>subdomain takeover</em>.
+            </p>
+          )}
           <label>
             Lời chào mở đầu trên widget (tùy chọn)
             <input

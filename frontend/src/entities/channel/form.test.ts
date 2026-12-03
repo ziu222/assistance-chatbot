@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildEmbedSnippet,
   channelApiErrorMessage,
+  formatEmbedHealth,
+  isWildcardOrigin,
   parseOriginsInput,
   validateMessengerCreate,
   validateMessengerRotate,
@@ -132,12 +134,45 @@ describe("channelApiErrorMessage", () => {
     expect(parseOriginsInput("https://Shop.vn/\nhttp://localhost:5500")).toEqual({
       ok: true,
       origins: ["https://shop.vn", "http://localhost:5500"],
+      hasWildcard: false,
     });
     expect(parseOriginsInput("https://shop.vn/path").ok).toBe(false);
     expect(parseOriginsInput("   ").ok).toBe(false);
     expect(buildEmbedSnippet("https://chat.atlas.vn/", "wc_abc123")).toBe(
       '<script src="https://chat.atlas.vn/widget/loader.js" data-key="wc_abc123" async></script>',
     );
+  });
+
+  it("requires explicit opt-in for single-level https wildcard origins", () => {
+    expect(isWildcardOrigin("https://*.shop.vn")).toBe(true);
+    expect(isWildcardOrigin("https://shop.vn")).toBe(false);
+
+    // Chưa opt-in => từ chối
+    expect(parseOriginsInput("https://*.shop.vn").ok).toBe(false);
+
+    // Đã opt-in => chấp nhận wildcard một cấp HTTPS
+    expect(
+      parseOriginsInput("https://shop.vn\nHTTPS://*.Shop.VN/", { allowWildcard: true }),
+    ).toEqual({
+      ok: true,
+      origins: ["https://shop.vn", "https://*.shop.vn"],
+      hasWildcard: true,
+    });
+
+    // Từ chối HTTP wildcard, TLD-only wildcard, multi-level wildcard ngay cả khi opt-in
+    expect(parseOriginsInput("http://*.shop.vn", { allowWildcard: true }).ok).toBe(false);
+    expect(parseOriginsInput("https://*.vn", { allowWildcard: true }).ok).toBe(false);
+    expect(parseOriginsInput("https://*.*.shop.vn", { allowWildcard: true }).ok).toBe(false);
+  });
+
+  it("formats passive embed health signal cleanly", () => {
+    expect(formatEmbedHealth(null, null)).toEqual({
+      seen: false,
+      text: "Chưa thấy trang nào nhúng",
+    });
+    const seen = formatEmbedHealth("https://shop.vn", "2026-12-03T10:00:00+00:00");
+    expect(seen.seen).toBe(true);
+    expect(seen.text).toContain("Đã nhận tín hiệu từ https://shop.vn lúc ");
   });
 });
 
