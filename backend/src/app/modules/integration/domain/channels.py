@@ -75,6 +75,15 @@ def build_webhook_url(public_origin: str, provider: str) -> str | None:
     return f"{origin}{path}" if origin else path
 
 
+def build_standalone_chat_url(public_origin: str, public_key: str | None) -> str | None:
+    """Trả URL trang chat độc lập `/c/{public_key}` cho kênh webchat (dùng cho link bio, QR)."""
+    key = (public_key or "").strip()
+    if not key:
+        return None
+    origin = public_origin.strip().rstrip("/")
+    return f"{origin}/c/{key}" if origin else f"/c/{key}"
+
+
 def normalize_allowed_origins(raw: list[str], *, allow_wildcard: bool = False) -> list[str]:
     """Kiểm tra và chuẩn hóa danh sách origin được phép nhúng widget (1..10 origin hợp lệ)."""
     if not isinstance(raw, list) or not raw:
