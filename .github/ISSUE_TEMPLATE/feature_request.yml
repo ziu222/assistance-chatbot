@@ -1,0 +1,32 @@
+name: Feature Request
+description: Propose an improvement or new capability for Atlas
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Target area
+      options:
+        - backend
+        - frontend
+        - widget
+        - evals
+        - deploy / infra
+        - docs
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What user or operational problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: High-level design, API/UI impact, and security considerations.
+    validations:
+      required: true
