@@ -93,3 +93,13 @@ updates:
       timezone: "UTC"
     commit-message:
       prefix: "build(deps-docker)"
+
+  - package-ecosystem: "terraform"
+    directory: "/deploy/aws/environments/prod"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:00"
+      timezone: "UTC"
+    commit-message:
+      prefix: "infra(deps-terraform)"
