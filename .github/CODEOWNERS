@@ -1,0 +1,14 @@
+# Default repository ownership
+* @ziu222
+
+# Application layers
+/backend/ @ziu222
+/frontend/ @ziu222
+/widget/ @ziu222
+/e2e/ @ziu222
+
+# Governance, CI/CD, security, and infrastructure
+/.github/ @ziu222
+/deploy/ @ziu222
+/scripts/ @ziu222
+/SECURITY.md @ziu222
