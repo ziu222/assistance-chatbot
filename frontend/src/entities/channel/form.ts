@@ -263,3 +263,9 @@ export function buildEmbedSnippet(publicOrigin: string, publicKey: string): stri
   const origin = publicOrigin.trim().replace(/\/+$/, "") || window.location.origin;
   return `<script src="${origin}/widget/loader.js" data-key="${publicKey}" async></script>`;
 }
+
+/** Dựng URL trang chat độc lập `/c/{public_key}` (dùng cho link bio, mã QR, email). */
+export function buildStandaloneChatUrl(publicOrigin: string, publicKey: string): string {
+  const origin = publicOrigin.trim().replace(/\/+$/, "") || window.location.origin;
+  return `${origin}/c/${publicKey}`;
+}
