@@ -12,6 +12,7 @@ from app.modules.integration.domain.channels import (
     MIN_SECRET_LENGTH,
     InvalidChannelInput,
     build_webhook_url,
+    normalize_allowed_origins,
     normalize_page_id,
     normalize_secret,
     verify_token_hash,
@@ -92,3 +93,15 @@ def test_channels_manage_rbac():
     assert authorize(make_actor("admin"), "channels.manage", tenant_id) is True
     assert authorize(make_actor("agent"), "channels.manage", tenant_id) is False
     assert authorize(make_actor("owner", other_tenant), "channels.manage", tenant_id) is False
+
+
+def test_normalize_allowed_origins_requires_opt_in_for_wildcard():
+    with pytest.raises(InvalidChannelInput, match="allow_wildcard"):
+        normalize_allowed_origins(["https://*.shop.vn"])
+
+    assert normalize_allowed_origins(
+        ["https://shop.vn/", "HTTPS://*.Shop.VN/"], allow_wildcard=True
+    ) == ["https://shop.vn", "https://*.shop.vn"]
+
+    with pytest.raises(InvalidChannelInput):
+        normalize_allowed_origins(["http://*.shop.vn"], allow_wildcard=True)

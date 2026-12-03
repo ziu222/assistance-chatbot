@@ -21,7 +21,7 @@ from app.modules.integration.domain.channels import (
     normalize_webchat_public_config,
     verify_token_hash,
 )
-from app.modules.integration.domain.origin import valid_origins
+from app.modules.integration.domain.origin import is_wildcard_origin, valid_origins
 from app.modules.integration.infrastructure.webchat.connections import PUBLIC_CONFIG_KEYS
 from app.shared.infrastructure.crypto import InvalidEncryptedPayload, decrypt_json, encrypt_json
 
@@ -48,7 +48,10 @@ class ChannelSummary:
     has_credentials: bool
     created_at: datetime
     allowed_origins: tuple[str, ...] = ()
+    allow_wildcard: bool = False
     public_config: dict[str, Any] | None = None
+    last_seen_origin: str | None = None
+    last_seen_at: str | None = None
 
 
 def _is_unique_external_violation(exc: IntegrityError) -> bool:
@@ -60,10 +63,16 @@ def _is_unique_external_violation(exc: IntegrityError) -> bool:
 
 def _to_summary(row) -> ChannelSummary:
     cfg = row.config if isinstance(getattr(row, "config", None), dict) else {}
-    origins = tuple(valid_origins(cfg.get("allowed_origins"))) if row.provider == "webchat" else ()
-    pub_cfg = (
-        {k: cfg[k] for k in PUBLIC_CONFIG_KEYS if k in cfg} if row.provider == "webchat" else None
+    is_webchat = row.provider == "webchat"
+    allow_wildcard = bool(cfg.get("allow_wildcard", False)) if is_webchat else False
+    origins = (
+        tuple(valid_origins(cfg.get("allowed_origins"), allow_wildcard=allow_wildcard))
+        if is_webchat
+        else ()
     )
+    pub_cfg = {k: cfg[k] for k in PUBLIC_CONFIG_KEYS if k in cfg} if is_webchat else None
+    raw_origin = cfg.get("last_seen_origin") if is_webchat else None
+    raw_seen_at = cfg.get("last_seen_at") if is_webchat else None
     return ChannelSummary(
         id=row.id,
         provider=row.provider,
@@ -73,7 +82,10 @@ def _to_summary(row) -> ChannelSummary:
         has_credentials=bool(row.has_credentials),
         created_at=row.created_at,
         allowed_origins=origins,
+        allow_wildcard=allow_wildcard,
         public_config=pub_cfg,
+        last_seen_origin=raw_origin if isinstance(raw_origin, str) else None,
+        last_seen_at=raw_seen_at if isinstance(raw_seen_at, str) else None,
     )
 
 
@@ -95,13 +107,16 @@ async def create_webchat_channel(
     *,
     tenant_id: UUID,
     allowed_origins: list[str],
+    allow_wildcard: bool = False,
     greeting: str | None = None,
     privacy_url: str | None = None,
 ) -> ChannelSummary:
     """Tạo kết nối widget webchat mới với `public_key` ngẫu nhiên và allowlist origin."""
-    origins = normalize_allowed_origins(allowed_origins)
+    origins = normalize_allowed_origins(allowed_origins, allow_wildcard=allow_wildcard)
     pub = normalize_webchat_public_config(greeting=greeting, privacy_url=privacy_url)
     cfg: dict[str, Any] = {"allowed_origins": origins} | pub
+    if any(is_wildcard_origin(o) for o in origins):
+        cfg["allow_wildcard"] = True
     conn_id = uuid4()
     public_key = f"wc_{secrets.token_urlsafe(18)}"
     row = (
@@ -250,6 +265,7 @@ async def update_channel(
     access_token: str | None = None,
     refresh_token: str | None = None,
     allowed_origins: list[str] | None = None,
+    allow_wildcard: bool = False,
     greeting: str | None = None,
     privacy_url: str | None = None,
     credentials_key: str,
@@ -309,7 +325,12 @@ async def update_channel(
     new_config = dict(row.config or {})
     if wants_webchat:
         if allowed_origins is not None:
-            new_config["allowed_origins"] = normalize_allowed_origins(allowed_origins)
+            origins = normalize_allowed_origins(allowed_origins, allow_wildcard=allow_wildcard)
+            new_config["allowed_origins"] = origins
+            if any(is_wildcard_origin(o) for o in origins):
+                new_config["allow_wildcard"] = True
+            else:
+                new_config.pop("allow_wildcard", None)
         pub = normalize_webchat_public_config(greeting=greeting, privacy_url=privacy_url)
         if greeting is not None:
             if "greeting" in pub:

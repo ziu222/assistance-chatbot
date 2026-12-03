@@ -1,4 +1,6 @@
+import json
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -29,10 +31,11 @@ def _row(row) -> WebchatConnection | None:
     if row is None:
         return None
     config = row.config or {}
+    allow_wildcard = bool(config.get("allow_wildcard", False))
     return WebchatConnection(
         row.id,
         row.tenant_id,
-        valid_origins(config.get("allowed_origins")),
+        valid_origins(config.get("allowed_origins"), allow_wildcard=allow_wildcard),
         {k: config[k] for k in PUBLIC_CONFIG_KEYS if k in config},
     )
 
@@ -52,3 +55,28 @@ async def by_id(
         )
     ).first()
     return _row(row)
+
+
+async def record_embed_seen(
+    session: AsyncSession,
+    *,
+    tenant_id: UUID,
+    connection_id: UUID,
+    origin: str,
+    seen_at: datetime,
+) -> None:
+    """Ghi nhận thụ động origin hợp lệ gần nhất đã nhúng widget (không lưu IP hay nội dung)."""
+    patch = json.dumps(
+        {
+            "last_seen_origin": origin,
+            "last_seen_at": seen_at.isoformat(),
+        }
+    )
+    await session.execute(
+        text(
+            "UPDATE channel_connections "
+            "SET config = COALESCE(config, '{}'::jsonb) || CAST(:patch AS jsonb) "
+            "WHERE tenant_id = :t AND id = :id AND provider = 'webchat'"
+        ),
+        {"t": tenant_id, "id": connection_id, "patch": patch},
+    )

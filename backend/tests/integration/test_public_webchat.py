@@ -114,6 +114,40 @@ async def test_iframe_page_fails_closed(client, session_factory, kwargs):
 
 async def test_iframe_page_unknown_key(client):
     assert (await client.get("/w/wpk_nope")).status_code == 404
+    assert (
+        await client.get("/w/wpk_nope", headers={"Sec-Fetch-Dest": "document"})
+    ).status_code == 404
+
+
+async def test_iframe_page_direct_access_diagnostics_only_for_document(client, session_factory):
+    # 1. Allowlist rỗng: truy cập trực tiếp trả HTML chẩn đoán 403, iframe trả 404.
+    _, _, empty_key = await connection(session_factory, origins=[])
+    direct_empty = await client.get(f"/w/{empty_key}", headers={"Sec-Fetch-Dest": "document"})
+    assert direct_empty.status_code == 403
+    assert "allowed_origins" in direct_empty.text
+    assert "frame-ancestors 'none'" in direct_empty.headers["content-security-policy"]
+
+    iframe_empty = await client.get(f"/w/{empty_key}", headers={"Sec-Fetch-Dest": "iframe"})
+    assert iframe_empty.status_code == 404
+
+    # 2. Origin ngoài allowlist: truy cập trực tiếp trả HTML chẩn đoán 403 (không lộ allowlist).
+    _, _, valid_key = await connection(session_factory, origins=[HOST_SITE])
+    direct_bad = await client.get(
+        f"/w/{valid_key}",
+        headers={"Sec-Fetch-Dest": "document", "Referer": "https://other.vn/page"},
+    )
+    assert direct_bad.status_code == 403
+    assert "https://other.vn" in direct_bad.text
+    assert HOST_SITE not in direct_bad.text  # không lộ danh sách allowed_origins
+    assert "frame-ancestors 'none'" in direct_bad.headers["content-security-policy"]
+
+    # 3. Site lạ nhúng iframe: không trả trang diagnostic, trình duyệt chặn bằng frame-ancestors.
+    iframe_bad = await client.get(
+        f"/w/{valid_key}",
+        headers={"Sec-Fetch-Dest": "iframe", "Referer": "https://other.vn/page"},
+    )
+    assert iframe_bad.status_code == 200
+    assert f"frame-ancestors {HOST_SITE}" in iframe_bad.headers["content-security-policy"]
 
 
 # ---------- sessions ----------

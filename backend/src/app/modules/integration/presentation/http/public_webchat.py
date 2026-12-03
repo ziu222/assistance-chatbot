@@ -5,6 +5,8 @@ duyệt: allowlist của tenant được ép bằng `frame-ancestors` ở trang 
 request từ chính origin của iframe (`public_origin`).
 """
 
+import html
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated
@@ -32,7 +34,11 @@ from app.modules.integration.domain.normalization import (
     normalize_text,
     validate_client_message_id,
 )
-from app.modules.integration.domain.origin import frame_ancestors
+from app.modules.integration.domain.origin import (
+    extract_origin_from_referer,
+    frame_ancestors,
+    origin_matches_allowlist,
+)
 from app.modules.integration.infrastructure.webchat import connections
 from app.modules.integration.infrastructure.webchat.token import (
     InvalidToken,
@@ -48,6 +54,7 @@ from app.shared.presentation.rate_limit import enforce_rate_limit
 from app.shared.presentation.sse import sse_response
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 # (giới hạn / phút) — thiết kế §8.3
 SESSIONS_PER_IP = 10
@@ -123,12 +130,68 @@ async def current_visitor(
 CurrentVisitor = Annotated[Visitor, Depends(current_visitor)]
 
 
+def _diagnostic_response(title: str, detail: str) -> HTMLResponse:
+    """Trang chẩn đoán ngắn chỉ dùng khi truy cập trực tiếp (không bao giờ cho nhúng iframe)."""
+    body = (
+        '<!doctype html><html lang="vi"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>{html.escape(title)}</title></head>"
+        f"<body><h1>{html.escape(title)}</h1><p>{html.escape(detail)}</p></body></html>"
+    )
+    return HTMLResponse(
+        body,
+        status_code=403,
+        headers={
+            "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-cache",
+        },
+    )
+
+
 @router.get("/w/{public_key}", response_class=HTMLResponse)
 async def iframe_page(public_key: str, request: Request) -> HTMLResponse:
     async with request.app.state.session_factory() as s:
         conn = await connections.by_public_key(s, public_key)
-    if conn is None or not conn.allowed_origins:  # allowlist rỗng => từ chối (fail closed)
+    if conn is None:
         raise ApiError(404, "not_found", "Widget not found")
+
+    is_direct_document = (request.headers.get("sec-fetch-dest") or "").strip().lower() == "document"
+
+    if not conn.allowed_origins:  # allowlist rỗng => từ chối (fail closed)
+        if is_direct_document:
+            return _diagnostic_response(
+                "Widget chưa cấu hình tên miền được phép",
+                "Widget này chưa có tên miền nào trong danh sách cho phép (allowed_origins). "
+                "Vui lòng mở trang Kênh kết nối trong quản trị và thêm tên miền website của bạn.",
+            )
+        raise ApiError(404, "not_found", "Widget not found")
+
+    referer_origin = extract_origin_from_referer(request.headers.get("referer"))
+    if referer_origin is not None:
+        if origin_matches_allowlist(referer_origin, conn.allowed_origins):
+            try:
+                async with request.app.state.session_factory() as s, s.begin():
+                    await connections.record_embed_seen(
+                        s,
+                        tenant_id=conn.tenant_id,
+                        connection_id=conn.id,
+                        origin=referer_origin,
+                        seen_at=datetime.now(UTC),
+                    )
+            except Exception:
+                log.warning(
+                    "failed to record passive embed health signal",
+                    extra={"tenant_id": str(conn.tenant_id), "connection_id": str(conn.id)},
+                    exc_info=True,
+                )
+        elif is_direct_document:
+            return _diagnostic_response(
+                "Tên miền chưa nằm trong danh sách cho phép",
+                f"Tên miền nguồn ({referer_origin}) chưa được thêm vào danh sách cho phép "
+                "(allowed_origins) của widget này. Vui lòng cập nhật trong trang Kênh kết nối.",
+            )
+
     csp = (
         "default-src 'self'; connect-src 'self'; "
         f"frame-ancestors {frame_ancestors(conn.allowed_origins)}"
