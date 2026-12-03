@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # Stage 1: Build embeddable widget bundle (loader.js, app.js, app.css)
-FROM node:22-slim AS widget-builder
+FROM node:25-slim AS widget-builder
 WORKDIR /src/widget
 COPY widget/package.json widget/package-lock.json ./
 RUN npm ci
