@@ -18,6 +18,7 @@ export type ChannelConnection = {
   public_config?: { greeting?: string; privacy_url?: string };
   last_seen_origin?: string | null;
   last_seen_at?: string | null;
+  chat_url?: string | null;
 };
 
 export type ChannelListResponse = {

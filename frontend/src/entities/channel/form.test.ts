@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildEmbedSnippet,
+  buildStandaloneChatUrl,
   channelApiErrorMessage,
   formatEmbedHealth,
   isWildcardOrigin,
@@ -140,6 +141,9 @@ describe("channelApiErrorMessage", () => {
     expect(parseOriginsInput("   ").ok).toBe(false);
     expect(buildEmbedSnippet("https://chat.atlas.vn/", "wc_abc123")).toBe(
       '<script src="https://chat.atlas.vn/widget/loader.js" data-key="wc_abc123" async></script>',
+    );
+    expect(buildStandaloneChatUrl("https://chat.atlas.vn/", "wc_abc123")).toBe(
+      "https://chat.atlas.vn/c/wc_abc123",
     );
   });
 
