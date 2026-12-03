@@ -5,13 +5,13 @@
 <h1 align="center">Atlas</h1>
 
 <p align="center">
-  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/ci.yml"><img src="https://github.com/ziu222/assistance-chatbot/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/codeql.yml"><img src="https://github.com/ziu222/assistance-chatbot/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
-  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/security.yml"><img src="https://github.com/ziu222/assistance-chatbot/actions/workflows/security.yml/badge.svg" alt="Security"></a>
-  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/images.yml"><img src="https://github.com/ziu222/assistance-chatbot/actions/workflows/images.yml/badge.svg" alt="Images"></a>
-  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/infra.yml"><img src="https://github.com/ziu222/assistance-chatbot/actions/workflows/infra.yml/badge.svg" alt="Infra"></a>
-  <a href="https://github.com/ziu222/assistance-chatbot/releases"><img src="https://img.shields.io/github/v/release/ziu222/assistance-chatbot?display_name=tag" alt="Release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ziu222/assistance-chatbot/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI"></a>
+  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/ziu222/assistance-chatbot/codeql.yml?branch=main&style=flat-square&logo=github&logoColor=white&label=CodeQL" alt="CodeQL"></a>
+  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/security.yml"><img src="https://img.shields.io/github/actions/workflow/status/ziu222/assistance-chatbot/security.yml?branch=main&style=flat-square&logo=trivy&logoColor=white&label=Security" alt="Security"></a>
+  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/images.yml"><img src="https://img.shields.io/github/actions/workflow/status/ziu222/assistance-chatbot/images.yml?branch=main&style=flat-square&logo=docker&logoColor=white&label=Images" alt="Images"></a>
+  <a href="https://github.com/ziu222/assistance-chatbot/actions/workflows/infra.yml"><img src="https://img.shields.io/github/actions/workflow/status/ziu222/assistance-chatbot/infra.yml?branch=main&style=flat-square&logo=terraform&logoColor=white&label=Infra" alt="Infra"></a>
+  <a href="https://github.com/ziu222/assistance-chatbot/releases"><img src="https://img.shields.io/github/v/release/ziu222/assistance-chatbot?display_name=tag&style=flat-square&logo=semanticrelease&logoColor=white&label=Release" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square&logo=opensourceinitiative&logoColor=white" alt="License: MIT"></a>
 </p>
 
 <p align="center">
