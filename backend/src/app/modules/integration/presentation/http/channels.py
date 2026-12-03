@@ -37,6 +37,7 @@ class CreateZaloIn(BaseModel):
 class CreateWebchatIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     allowed_origins: list[str] = Field(min_length=1, max_length=10)
+    allow_wildcard: bool = False
     greeting: str | None = Field(default=None, max_length=300)
     privacy_url: str | None = Field(default=None, max_length=500)
 
@@ -52,6 +53,7 @@ class UpdateChannelIn(BaseModel):
     access_token: str | None = Field(default=None, max_length=2048)
     refresh_token: str | None = Field(default=None, max_length=2048)
     allowed_origins: list[str] | None = Field(default=None, max_length=10)
+    allow_wildcard: bool = False
     greeting: str | None = Field(default=None, max_length=300)
     privacy_url: str | None = Field(default=None, max_length=500)
 
@@ -75,7 +77,10 @@ def _channel_json(c: repo.ChannelSummary, public_origin: str) -> dict:
     }
     if c.provider == "webchat":
         data["allowed_origins"] = list(c.allowed_origins)
+        data["allow_wildcard"] = c.allow_wildcard
         data["public_config"] = c.public_config or {}
+        data["last_seen_origin"] = c.last_seen_origin
+        data["last_seen_at"] = c.last_seen_at
     return data
 
 
@@ -106,6 +111,7 @@ async def create_webchat_channel(
                 s,
                 tenant_id=tenant_id,
                 allowed_origins=body.allowed_origins,
+                allow_wildcard=body.allow_wildcard,
                 greeting=body.greeting,
                 privacy_url=body.privacy_url,
             )
@@ -210,6 +216,7 @@ async def update_channel(
                 access_token=body.access_token,
                 refresh_token=body.refresh_token,
                 allowed_origins=body.allowed_origins,
+                allow_wildcard=body.allow_wildcard,
                 greeting=body.greeting,
                 privacy_url=body.privacy_url,
                 credentials_key=settings.channel_credentials_key,
