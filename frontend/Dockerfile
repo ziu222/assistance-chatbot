@@ -10,7 +10,7 @@ COPY src ./src
 RUN npm run build
 
 # Stage 2: Serve static SPA with unprivileged Nginx (port 8080)
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:stable-alpine AS runtime
 LABEL org.opencontainers.image.source="https://github.com/ziu222/assistance-chatbot" \
       org.opencontainers.image.description="Atlas admin inbox React SPA served via unprivileged Nginx" \
       org.opencontainers.image.licenses="MIT"

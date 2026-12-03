@@ -27,7 +27,10 @@ LABEL org.opencontainers.image.source="https://github.com/ziu222/assistance-chat
       org.opencontainers.image.description="Atlas multi-tenant AI customer support backend and workers" \
       org.opencontainers.image.licenses="MIT"
 
-RUN groupadd --gid 10001 atlas \
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 atlas \
     && useradd --uid 10001 --gid 10001 --home-dir /app --shell /usr/sbin/nologin atlas
 
 WORKDIR /app
