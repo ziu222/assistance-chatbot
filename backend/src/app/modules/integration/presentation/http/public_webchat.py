@@ -62,6 +62,7 @@ MESSAGES_PER_VISITOR = 20
 MESSAGES_PER_IP = 120
 MESSAGES_PER_CONNECTION = 1000
 STREAMS_PER_VISITOR = 3  # kết nối SSE đồng thời
+STANDALONE_PAGE_PER_IP = 60  # giới hạn tải trang chat độc lập /c/{public_key} theo IP
 
 # Chỉ tham chiếu file cùng origin: hợp với CSP default-src 'self', không cần 'unsafe-inline'.
 IFRAME_HTML = (
@@ -202,6 +203,36 @@ async def iframe_page(public_key: str, request: Request) -> HTMLResponse:
             "Content-Security-Policy": csp,
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "no-cache",  # allowlist đổi phải có hiệu lực ngay
+        },
+    )
+
+
+@router.get("/c/{public_key}", response_class=HTMLResponse)
+async def standalone_chat_page(public_key: str, request: Request) -> HTMLResponse:
+    """Trang chat đứng riêng (link bio, QR, email, site không cho nhúng): cấm nhúng iframe."""
+    ip = hashed(_client_ip(request))
+    await enforce_rate_limit(
+        request,
+        f"chatpage:ip:{ip}",
+        STANDALONE_PAGE_PER_IP,
+        scope="standalone_page_ip",
+        fail_open=True,
+    )
+    async with request.app.state.session_factory() as s:
+        conn = await connections.by_public_key(s, public_key)
+    if conn is None:
+        raise ApiError(404, "not_found", "Widget not found")
+
+    return HTMLResponse(
+        IFRAME_HTML,
+        headers={
+            "Content-Security-Policy": (
+                "default-src 'self'; connect-src 'self'; frame-ancestors 'none'"
+            ),
+            "X-Frame-Options": "DENY",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "Cache-Control": "no-cache",
         },
     )
 

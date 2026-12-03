@@ -9,7 +9,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.identity.domain.authorization import StaffActor, authorize
 from app.modules.identity.presentation.http.auth import Csrf, CurrentStaff
-from app.modules.integration.domain.channels import InvalidChannelInput, build_webhook_url
+from app.modules.integration.domain.channels import (
+    InvalidChannelInput,
+    build_standalone_chat_url,
+    build_webhook_url,
+)
 from app.modules.integration.infrastructure import channels as repo
 from app.shared.infrastructure.crypto import CredentialsKeyNotConfigured
 from app.shared.presentation.http_errors import ApiError
@@ -81,6 +85,7 @@ def _channel_json(c: repo.ChannelSummary, public_origin: str) -> dict:
         data["public_config"] = c.public_config or {}
         data["last_seen_origin"] = c.last_seen_origin
         data["last_seen_at"] = c.last_seen_at
+        data["chat_url"] = build_standalone_chat_url(public_origin, c.public_key)
     return data
 
 
