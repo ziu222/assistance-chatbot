@@ -61,7 +61,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Validate production Docker Compose file
+      - name: Validate production and observability Docker Compose files
         env:
           WEBCHAT_TOKEN_SECRETS: '{"k1":"ci-validation-placeholder-secret-32b"}'
-        run: docker compose -f deploy/local/compose.prod.yaml config --quiet
+        run: |
+          docker compose -f deploy/local/compose.prod.yaml config --quiet
+          docker compose -f deploy/local/compose.prod.yaml -f deploy/local/compose.observability.yaml config --quiet
