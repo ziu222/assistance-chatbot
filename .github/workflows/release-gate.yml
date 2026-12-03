@@ -1,0 +1,61 @@
+name: Release Gate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/release/**"
+      - "widget/**"
+      - "deploy/local/compose.prod.yaml"
+      - ".github/workflows/release*.yml"
+      - ".github/actions/assert-clean-tree/**"
+  pull_request:
+    paths:
+      - "scripts/release/**"
+      - "widget/**"
+      - "deploy/local/compose.prod.yaml"
+      - ".github/workflows/release*.yml"
+      - ".github/actions/assert-clean-tree/**"
+  workflow_dispatch:
+
+concurrency:
+  group: release-gate-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  archive-gate:
+    name: release packaging gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: widget/package-lock.json
+
+      - name: Build widget bundle
+        working-directory: widget
+        run: npm ci && npm run build
+
+      - name: Validate SemVer tag checker
+        run: |
+          python3 scripts/release/validate_tag.py --tag v0.1.0
+          if python3 scripts/release/validate_tag.py --tag not-a-semver; then
+            echo "ERROR: invalid tag unexpectedly accepted"
+            exit 1
+          fi
+
+      - name: Package release bundle and verify checksums
+        run: |
+          python3 scripts/release/package_release.py --tag v0.1.0 --out-dir /tmp/atlas-release-gate
+          cd /tmp/atlas-release-gate
+          sha256sum -c SHA256SUMS.txt
+          grep -q ":0.1.0}" compose.prod.yaml
+
+      - name: Assert clean repository tree
+        uses: ./.github/actions/assert-clean-tree
