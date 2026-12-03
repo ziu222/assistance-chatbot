@@ -11,6 +11,7 @@ import {
   MAX_PAGE_ID_LENGTH,
   MAX_SECRET_LENGTH,
   buildEmbedSnippet,
+  buildStandaloneChatUrl,
   formatChannelError,
   formatEmbedHealth,
   parseOriginsInput,
@@ -37,6 +38,7 @@ function ChannelCard({
   const updateWebchat = useUpdateChannel();
   const [copied, setCopied] = useState(false);
   const [copiedEmbed, setCopiedEmbed] = useState(false);
+  const [copiedChatUrl, setCopiedChatUrl] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const copyTimer = useRef<number | null>(null);
 
@@ -164,6 +166,10 @@ function ChannelCard({
   const nextStatus = connection.status === "active" ? "disabled" : "active";
   const busy = toggleStatus.isPending || rotateSecrets.isPending;
   const embedHealth = formatEmbedHealth(connection.last_seen_origin, connection.last_seen_at);
+  const standaloneChatUrl =
+    connection.provider === "webchat" && connection.public_key
+      ? (connection.chat_url ?? buildStandaloneChatUrl(publicOrigin, connection.public_key))
+      : null;
 
   return (
     <li className="card channel-card">
@@ -199,6 +205,33 @@ function ChannelCard({
             <dd>
               <span className={embedHealth.seen ? "" : "muted"}>{embedHealth.text}</span>
             </dd>
+            {standaloneChatUrl && (
+              <>
+                <dt className="muted">Link chat trực tiếp</dt>
+                <dd className="row">
+                  <code>{standaloneChatUrl}</code>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={async () => {
+                      await navigator.clipboard?.writeText(standaloneChatUrl);
+                      setCopiedChatUrl(true);
+                      setTimeout(() => setCopiedChatUrl(false), 2000);
+                    }}
+                  >
+                    {copiedChatUrl ? "Đã sao chép" : "Sao chép link chat"}
+                  </button>
+                  <a
+                    href={standaloneChatUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="link"
+                  >
+                    Mở trang chat
+                  </a>
+                </dd>
+              </>
+            )}
             {connection.public_key && (
               <>
                 <dt className="muted">Mã nhúng</dt>
