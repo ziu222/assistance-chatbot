@@ -9,7 +9,7 @@ COPY widget/ ./
 RUN npm run build
 
 # Stage 2: Install locked Python production dependencies with uv
-FROM python:3.12-slim AS python-builder
+FROM python:3.15-slim AS python-builder
 COPY --from=ghcr.io/astral-sh/uv:0.6.14 /uv /uvx /bin/
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 \
@@ -22,7 +22,7 @@ COPY backend/alembic.ini ./alembic.ini
 RUN uv sync --frozen --no-dev
 
 # Stage 3: Minimal non-root runtime image (shared by API, relay/delivery worker, and agent worker)
-FROM python:3.12-slim AS runtime
+FROM python:3.15-slim AS runtime
 LABEL org.opencontainers.image.source="https://github.com/ziu222/assistance-chatbot" \
       org.opencontainers.image.description="Atlas multi-tenant AI customer support backend and workers" \
       org.opencontainers.image.licenses="MIT"
