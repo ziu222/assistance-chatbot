@@ -1,0 +1,29 @@
+# Render Blueprint for zero-cost Atlas Backend Demo ($0/month)
+# Connects to Supabase PostgreSQL 17 (pgvector) + Upstash Redis.
+services:
+  - type: web
+    name: atlas-backend
+    runtime: image
+    plan: free
+    region: singapore
+    image:
+      url: ghcr.io/ziu222/assistance-chatbot-backend:latest
+    healthCheckPath: /healthz
+    preDeployCommand: alembic upgrade head
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: PUBLIC_ORIGIN
+        sync: false
+      - key: STAFF_ORIGIN
+        sync: false
+      - key: WEBCHAT_TOKEN_SECRETS
+        sync: false
+      - key: CHANNEL_CREDENTIALS_KEY
+        sync: false
+      - key: CLAUDE_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
