@@ -1,0 +1,103 @@
+{
+  "uid": "atlas-overview",
+  "title": "Atlas Operations Overview",
+  "tags": ["atlas", "operations", "llm"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP p95 Latency by Route (s)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, route))",
+          "legendFormat": "{{route}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Inbound Messages & Rate-Limit Rejections (/min)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "sum(rate(inbound_messages_total[5m])) by (result) * 60",
+          "legendFormat": "inbound:{{result}}"
+        },
+        {
+          "expr": "sum(rate(rate_limited_total[5m])) by (scope) * 60",
+          "legendFormat": "ratelimit:{{scope}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Outbox Queue Backlog & Oldest Event Age (s)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "expr": "outbox_unpublished_count",
+          "legendFormat": "unpublished_count"
+        },
+        {
+          "expr": "outbox_oldest_age_seconds",
+          "legendFormat": "oldest_age_s"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "LLM Calls, p95 Latency & Circuit Breaker",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(llm_request_duration_seconds_bucket[5m])) by (le, provider))",
+          "legendFormat": "p95:{{provider}}"
+        },
+        {
+          "expr": "llm_circuit_open",
+          "legendFormat": "circuit_open:{{provider}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "LLM Token Usage & Cost (USD / hour)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "targets": [
+        {
+          "expr": "sum(rate(llm_cost_micro_total[5m])) by (provider) * 3600 / 1000000",
+          "legendFormat": "usd_per_hr:{{provider}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Autopilot Sent vs Blocked vs Demoted (/min)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "targets": [
+        {
+          "expr": "sum(rate(atlas_autopilot_sent_total[5m])) * 60",
+          "legendFormat": "sent"
+        },
+        {
+          "expr": "sum(rate(atlas_autopilot_blocked_total[5m])) * 60",
+          "legendFormat": "blocked"
+        },
+        {
+          "expr": "sum(rate(atlas_autopilot_demoted_total[5m])) * 60",
+          "legendFormat": "demoted"
+        }
+      ]
+    }
+  ]
+}
