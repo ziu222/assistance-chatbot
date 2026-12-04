@@ -78,7 +78,24 @@ CORE_TABLES = {
     "autopilot_intents",
     "ai_reply_followups",
     "outbound_deliveries",
+    "customer_links",
 }
+
+
+async def test_migration_0032_0033_roundtrip():
+    await recreate_database(MIGRATIONS_DB_URL)
+
+    await run_alembic(command.upgrade, MIGRATIONS_DB_URL, "0032")
+    assert "customer_links" not in await _tables(MIGRATIONS_DB_URL)
+
+    await run_alembic(command.upgrade, MIGRATIONS_DB_URL, "0033")
+    assert "customer_links" in await _tables(MIGRATIONS_DB_URL)
+
+    await run_alembic(command.downgrade, MIGRATIONS_DB_URL, "0032")
+    assert "customer_links" not in await _tables(MIGRATIONS_DB_URL)
+
+    await run_alembic(command.upgrade, MIGRATIONS_DB_URL, "0033")
+    assert "customer_links" in await _tables(MIGRATIONS_DB_URL)
 
 
 async def test_upgrade_downgrade_upgrade():
