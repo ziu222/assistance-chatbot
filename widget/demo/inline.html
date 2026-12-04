@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Atlas Widget — Inline Mode Demo</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+      #atlas-chat { border: 1px solid #d1d5db; border-radius: 12px; overflow: hidden; height: 560px; }
+    </style>
+  </head>
+  <body>
+    <h1>Trang Liên Hệ (Inline Chat Demo)</h1>
+    <p>Khung chat được nhúng trực tiếp vào <code>#atlas-chat</code> bằng <code>data-mode="inline"</code>.</p>
+    <div id="atlas-chat"></div>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const key = params.get("key");
+      const api = params.get("api") || "http://localhost:8000";
+      if (key) {
+        const s = document.createElement("script");
+        s.src = api.replace(/\/+$/, "") + "/widget/loader.js";
+        s.dataset.key = key;
+        s.dataset.mode = "inline";
+        s.dataset.target = "#atlas-chat";
+        s.dataset.height = "560px";
+        s.async = true;
+        document.body.appendChild(s);
+      }
+    </script>
+  </body>
+</html>

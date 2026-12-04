@@ -4,6 +4,7 @@ import {
   createEventBus,
   parseLoaderOptions,
   replayQueue,
+  resolveInlineContainer,
   type AtlasChatApi,
 } from "./options";
 
@@ -16,6 +17,8 @@ describe("widget loader options", () => {
       open: false,
       lang: null,
       mode: "floating",
+      target: null,
+      height: "600px",
     });
   });
 
@@ -28,6 +31,8 @@ describe("widget loader options", () => {
         open: "true",
         lang: "en",
         mode: "inline",
+        target: "  #atlas-chat  ",
+        height: "520px",
       }),
     ).toEqual({
       label: "Hỗ trợ ngay",
@@ -36,6 +41,8 @@ describe("widget loader options", () => {
       open: true,
       lang: "en",
       mode: "inline",
+      target: "#atlas-chat",
+      height: "520px",
     });
 
     expect(parseLoaderOptions({ offset: "-50" }).offset).toBe(0);
@@ -45,6 +52,25 @@ describe("widget loader options", () => {
       lang: null,
       position: "right",
     });
+    expect(parseLoaderOptions({ height: "80vh" }).height).toBe("80vh");
+    expect(parseLoaderOptions({ height: "100%" }).height).toBe("100%");
+    // Chặn chèn CSS qua data-height
+    expect(parseLoaderOptions({ height: "500px; background: red" }).height).toBe("600px");
+    expect(parseLoaderOptions({ height: "calc(100vh)" }).height).toBe("600px");
+  });
+
+  it("resolves inline container safely without throwing on invalid selectors", () => {
+    const fakeEl = {} as Element;
+    const okDoc = { querySelector: vi.fn().mockReturnValue(fakeEl) };
+    expect(resolveInlineContainer("#atlas-chat", okDoc)).toBe(fakeEl);
+    expect(resolveInlineContainer(null, okDoc)).toBeNull();
+
+    const badDoc = {
+      querySelector: vi.fn().mockImplementation(() => {
+        throw new Error("SyntaxError: invalid selector");
+      }),
+    };
+    expect(resolveInlineContainer("###invalid", badDoc)).toBeNull();
   });
 
   it("builds encoded iframe URL with optional lang query", () => {
