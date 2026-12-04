@@ -14,12 +14,11 @@
     <p>Khung chat được nhúng trực tiếp vào <code>#atlas-chat</code> bằng <code>data-mode="inline"</code>.</p>
     <div id="atlas-chat"></div>
     <script>
-      const params = new URLSearchParams(location.search);
-      const key = params.get("key");
-      const api = params.get("api") || "http://localhost:8000";
+      // Demo only: in production, paste the static <script src="https://api.example.com/widget/loader.js" ...> tag.
+      const key = new URLSearchParams(location.search).get("key");
       if (key) {
         const s = document.createElement("script");
-        s.src = api.replace(/\/+$/, "") + "/widget/loader.js";
+        s.src = "/widget/loader.js";
         s.dataset.key = key;
         s.dataset.mode = "inline";
         s.dataset.target = "#atlas-chat";
