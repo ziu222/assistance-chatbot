@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.customer.infrastructure.links import delete_links_for_customer
 from app.shared.infrastructure.signals import record_signal
 
 ERASED_PLACEHOLDER = "[Đã xóa dữ liệu theo yêu cầu]"
@@ -20,6 +21,7 @@ class ErasureResult:
     conversations_closed: int
     messages_erased: int
     orders_purged: int
+    links_removed: int = 0
 
 
 async def erase_customer_pii(
@@ -46,6 +48,7 @@ async def erase_customer_pii(
         ),
         {"t": tenant_id, "cid": customer_id},
     )
+    links_removed = await delete_links_for_customer(s, tenant_id=tenant_id, customer_id=customer_id)
 
     conv_ids = list(
         (
@@ -59,7 +62,7 @@ async def erase_customer_pii(
         ).scalars()
     )
     if not conv_ids:
-        return ErasureResult(customer_id, 0, 0, 0)
+        return ErasureResult(customer_id, 0, 0, 0, links_removed)
 
     conv_res = await s.execute(
         text(
@@ -123,4 +126,5 @@ async def erase_customer_pii(
         conversations_closed=int(conv_res.rowcount or 0),
         messages_erased=int(msg_res.rowcount or 0),
         orders_purged=int(ord_res.rowcount or 0),
+        links_removed=links_removed,
     )

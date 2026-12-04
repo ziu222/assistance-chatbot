@@ -119,6 +119,23 @@ async def get_conversation(s: AsyncSession, ctx: TenantContext, conversation_id:
     ).first()
 
 
+async def list_linked_conversations(
+    s: AsyncSession, ctx: TenantContext, customer_id: UUID, *, limit: int = 50
+) -> list:
+    """Liệt kê hội thoại của các khách liên kết trực tiếp 1 bậc (không bắc cầu)."""
+    sql = (
+        _SELECT + "AND c.customer_id IN ("
+        "  SELECT CASE WHEN l.customer_a_id = :cid THEN l.customer_b_id ELSE l.customer_a_id END "
+        "  FROM customer_links l "
+        "  WHERE l.tenant_id = :t AND (l.customer_a_id = :cid OR l.customer_b_id = :cid)"
+        ") "
+        "ORDER BY c.last_message_at DESC NULLS LAST, c.id DESC LIMIT :limit"
+    )
+    return list(
+        (await s.execute(text(sql), {"t": ctx.tenant_id, "cid": customer_id, "limit": limit})).all()
+    )
+
+
 async def list_messages(
     s: AsyncSession,
     ctx: TenantContext,

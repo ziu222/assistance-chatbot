@@ -20,7 +20,15 @@ from app.modules.conversation.application.staff_conversation import (
     SendStaffMessage,
 )
 from app.modules.conversation.infrastructure.unit_of_work import SqlConversationUnitOfWork
+from app.modules.customer.domain.links import MAX_LINK_NOTE_LEN, SelfLinkError
 from app.modules.customer.infrastructure.erasure import erase_customer_pii
+from app.modules.customer.infrastructure.links import (
+    CustomerNotFound,
+    customer_exists,
+    link_customers,
+    list_linked_customers,
+    unlink_customers,
+)
 from app.modules.identity.domain.authorization import StaffActor, authorize
 from app.modules.identity.presentation.http.auth import Csrf, CurrentStaff
 from app.modules.inbox.infrastructure import lifecycle, queries
@@ -49,6 +57,12 @@ class ReplyIn(BaseModel):
     client_message_id: str = Field(max_length=64)
     text: str = Field(max_length=16_000)
     draft_id: UUID | None = None  # chế độ Learning: nhân viên bấm Dùng/Sửa nháp này (thiết kế 05)
+
+
+class LinkCustomerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    other_customer_id: UUID
+    note: str | None = Field(default=None, max_length=MAX_LINK_NOTE_LEN)
 
 
 def _ctx(actor: StaffActor, action: str) -> TenantContext:
@@ -243,4 +257,86 @@ async def erase_pii(customer_id: UUID, request: Request, actor: CurrentStaff) ->
         "conversations_closed": result.conversations_closed,
         "messages_erased": result.messages_erased,
         "orders_purged": result.orders_purged,
+        "links_removed": result.links_removed,
+    }
+
+
+@customers_router.post("/{customer_id}/links", dependencies=[Csrf])
+async def create_customer_link(
+    customer_id: UUID, body: LinkCustomerIn, request: Request, actor: CurrentStaff
+) -> JSONResponse:
+    ctx = _ctx(actor, "conversation.reply")
+    try:
+        async with request.app.state.session_factory() as s, s.begin():
+            link, created = await link_customers(
+                s,
+                tenant_id=ctx.tenant_id,
+                customer_id=customer_id,
+                other_customer_id=body.other_customer_id,
+                actor_id=actor.user_id,
+                note=body.note,
+            )
+    except SelfLinkError as exc:
+        raise ApiError(422, "invalid_request", str(exc)) from exc
+    except CustomerNotFound as exc:
+        raise ApiError(404, "not_found", "Customer not found") from exc
+    return JSONResponse(
+        {
+            "customer_a_id": str(link.customer_a_id),
+            "customer_b_id": str(link.customer_b_id),
+            "note": link.note,
+            "created_by": str(link.created_by) if link.created_by else None,
+            "created_at": link.created_at.isoformat(),
+        },
+        status_code=201 if created else 200,
+    )
+
+
+@customers_router.delete(
+    "/{customer_id}/links/{other_customer_id}", status_code=204, dependencies=[Csrf]
+)
+async def delete_customer_link(
+    customer_id: UUID, other_customer_id: UUID, request: Request, actor: CurrentStaff
+) -> None:
+    ctx = _ctx(actor, "conversation.reply")
+    try:
+        async with request.app.state.session_factory() as s, s.begin():
+            removed = await unlink_customers(
+                s,
+                tenant_id=ctx.tenant_id,
+                customer_id=customer_id,
+                other_customer_id=other_customer_id,
+                actor_id=actor.user_id,
+            )
+    except SelfLinkError as exc:
+        raise ApiError(422, "invalid_request", str(exc)) from exc
+    if not removed:
+        raise ApiError(404, "not_found", "Customer link not found")
+
+
+@customers_router.get("/{customer_id}/linked-conversations")
+async def get_linked_conversations(
+    customer_id: UUID,
+    request: Request,
+    actor: CurrentStaff,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> dict:
+    ctx = _ctx(actor, "conversation.read")
+    async with request.app.state.session_factory() as s:
+        if not await customer_exists(s, tenant_id=ctx.tenant_id, customer_id=customer_id):
+            raise ApiError(404, "not_found", "Customer not found")
+        linked = await list_linked_customers(s, tenant_id=ctx.tenant_id, customer_id=customer_id)
+        convs = await queries.list_linked_conversations(s, ctx, customer_id, limit=limit)
+    return {
+        "linked_customers": [
+            {
+                "customer_id": str(item.customer_id),
+                "display_name": item.display_name,
+                "note": item.note,
+                "created_by": str(item.created_by) if item.created_by else None,
+                "created_at": item.created_at.isoformat(),
+            }
+            for item in linked
+        ],
+        "conversations": [queries.conversation_json(r) for r in convs],
     }
