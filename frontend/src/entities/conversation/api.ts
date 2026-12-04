@@ -66,7 +66,70 @@ export type ErasureResult = {
   conversations_closed: number;
   messages_erased: number;
   orders_purged: number;
+  links_removed: number;
 };
+
+export type LinkedCustomer = {
+  customer_id: string;
+  display_name: string;
+  note: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+
+export type LinkedConversationsResponse = {
+  linked_customers: LinkedCustomer[];
+  conversations: Conversation[];
+};
+
+export type CustomerLink = {
+  customer_a_id: string;
+  customer_b_id: string;
+  note: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+
+export const customerLinkKeys = {
+  all: ["customer-links"] as const,
+  forCustomer: (customerId: string) => ["customer-links", customerId] as const,
+};
+
+export function useLinkedConversations(customerId: string | undefined) {
+  return useQuery({
+    queryKey: customerLinkKeys.forCustomer(customerId ?? ""),
+    queryFn: () =>
+      apiFetch<LinkedConversationsResponse>(`/api/v1/customers/${customerId}/linked-conversations`),
+    enabled: Boolean(customerId),
+  });
+}
+
+export function useLinkCustomer(customerId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { other_customer_id: string; note?: string | null }) =>
+      apiFetch<CustomerLink>(`/api/v1/customers/${customerId}/links`, {
+        method: "POST",
+        body,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: customerLinkKeys.all });
+    },
+  });
+}
+
+export function useUnlinkCustomer(customerId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (otherCustomerId: string) =>
+      apiFetch<void>(`/api/v1/customers/${customerId}/links/${otherCustomerId}`, {
+        method: "DELETE",
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: customerLinkKeys.all });
+    },
+  });
+}
 
 export function useEraseCustomerPii() {
   const qc = useQueryClient();
@@ -79,6 +142,7 @@ export function useEraseCustomerPii() {
       void qc.invalidateQueries({ queryKey: ["messages"] });
       void qc.invalidateQueries({ queryKey: ["handoffs"] });
       void qc.invalidateQueries({ queryKey: ["order-requests"] });
+      void qc.invalidateQueries({ queryKey: customerLinkKeys.all });
     },
   });
 }
