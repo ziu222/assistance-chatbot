@@ -1083,3 +1083,76 @@ textarea {
   color: #fff;
   font-weight: 600;
 }
+
+/* --- Liên kết khách chéo kênh trong Inbox (B2) --- */
+.linked-bar {
+  display: grid;
+  gap: 6px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 0.85rem;
+}
+
+.linked-bar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.linked-list {
+  display: grid;
+  gap: 6px;
+}
+
+.linked-item {
+  display: grid;
+  gap: 4px;
+}
+
+.linked-convs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.linked-conv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.linked-conv-chip:hover {
+  border-color: var(--accent);
+}
+
+.linked-conv-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+}
+
+.linked-form {
+  display: grid;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.linked-form button[type="submit"] {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
