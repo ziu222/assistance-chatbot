@@ -12,6 +12,8 @@ export type LoaderOptions = {
   open: boolean;
   lang: LoaderLang | null;
   mode: LoaderMode;
+  target: string | null;
+  height: string;
 };
 
 export type AtlasChatApi = {
@@ -22,6 +24,7 @@ export type AtlasChatApi = {
 };
 
 const VALID_EVENTS = new Set<AtlasChatEvent>(["open", "close", "unread"]);
+const SAFE_HEIGHT_RE = /^\d{2,4}(px|vh|%)$/;
 
 export function parseLoaderOptions(dataset: Record<string, string | undefined>): LoaderOptions {
   const label = (dataset.label || "").trim() || "Chat";
@@ -35,7 +38,22 @@ export function parseLoaderOptions(dataset: Record<string, string | undefined>):
   const lang: LoaderLang | null =
     dataset.lang === "vi" || dataset.lang === "en" ? dataset.lang : null;
   const mode: LoaderMode = dataset.mode === "inline" ? "inline" : "floating";
-  return { label, position, offset, open, lang, mode };
+  const target = (dataset.target || "").trim() || null;
+  const rawHeight = (dataset.height || "").trim().toLowerCase();
+  const height = SAFE_HEIGHT_RE.test(rawHeight) ? rawHeight : "600px";
+  return { label, position, offset, open, lang, mode, target, height };
+}
+
+export function resolveInlineContainer(
+  selector: string | null,
+  doc: Pick<Document, "querySelector">,
+): Element | null {
+  if (!selector) return null;
+  try {
+    return doc.querySelector(selector);
+  } catch {
+    return null;
+  }
 }
 
 export function buildFrameUrl(origin: string, key: string, lang: LoaderLang | null): string {
