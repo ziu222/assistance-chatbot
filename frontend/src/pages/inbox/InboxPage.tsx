@@ -26,7 +26,12 @@ export function InboxPage({
         />
       </aside>
       {selectedId ? (
-        <ConversationWorkspace key={selectedId} conversationId={selectedId} canManage={canManage} />
+        <ConversationWorkspace
+          key={selectedId}
+          conversationId={selectedId}
+          canManage={canManage}
+          onSelectConversation={onSelect}
+        />
       ) : (
         <section className="workspace">
           <p className="state">Chọn một hội thoại để xem.</p>

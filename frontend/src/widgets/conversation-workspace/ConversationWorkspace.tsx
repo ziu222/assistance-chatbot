@@ -15,6 +15,7 @@ import { useMarkRead } from "../../features/mark-conversation-read/useMarkRead";
 import { Composer } from "../../features/send-message/Composer";
 import { formatTime } from "../../shared/lib/format";
 import { ConversationOrderBanner } from "./ConversationOrderBanner";
+import { LinkedCustomersBar } from "./LinkedCustomersBar";
 
 const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
   pending: "Đang chuyển…",
@@ -25,9 +26,11 @@ const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
 export function ConversationWorkspace({
   conversationId,
   canManage = false,
+  onSelectConversation,
 }: {
   conversationId: string;
   canManage?: boolean;
+  onSelectConversation?: (id: string) => void;
 }) {
   const conversation = useConversation(conversationId);
   const timeline = useTimeline(conversationId);
@@ -126,6 +129,11 @@ export function ConversationWorkspace({
         )}
       </header>
       <ConversationOrderBanner key={conversationId} conversationId={conversationId} />
+      <LinkedCustomersBar
+        key={`links-${c.customer.id}`}
+        customerId={c.customer.id}
+        onSelectConversation={onSelectConversation}
+      />
       {canManage && confirmErase && (
         <div className="window-banner expiring" role="region" aria-label="Xác nhận xóa dữ liệu cá nhân">
           <div className="row">
