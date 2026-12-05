@@ -58,7 +58,12 @@ from app.modules.agent_runtime.rules import apply_rules
 from app.modules.agent_runtime.schemas import ClassifyOut, DraftOut, OrderDraftOut
 from app.modules.agent_runtime.signals import behavior_signals, score, semantic_signals
 from app.modules.agent_runtime.tools import TOOLS, run_tool
-from app.modules.agent_runtime.validation import extract_amounts, validate_draft
+from app.modules.agent_runtime.validation import (
+    count_questions,
+    extract_amounts,
+    normalize_product_sources,
+    validate_draft,
+)
 from app.modules.knowledge.domain.topics import suggest_topics
 from app.modules.orders.infrastructure.repository import OrderRequest, save_request
 from app.shared.infrastructure.metrics import (
@@ -334,19 +339,32 @@ class AgentRunner:
     ) -> None:
         """5. Kiểm tra bằng quy tắc xác định và dựng DraftToSave."""
         started = time.monotonic()
+        normalized_sources, normalized_count = normalize_product_sources(
+            out.sources, run.products.values()
+        )
+        if normalized_count:
+            out = out.model_copy(update={"sources": normalized_sources})
         problems = validate_draft(
             out,
             valid_sources=set(ctx.knowledge_sources) | {("product", p) for p in product_ids},
             known_amounts=prices | extract_amounts(ctx.knowledge_text),
             known_urls=frozenset(run.urls),
         )
+        validate_meta: dict = {"problems": problems}
+        if normalized_count:
+            validate_meta["normalized_sources"] = normalized_count
+        if run.order and isinstance(out, OrderDraftOut):
+            question_count = count_questions(out.reply)
+            validate_meta["question_count"] = question_count
+            if question_count > 1:
+                validate_meta["multi_question"] = True
         run.steps.append(
             Step(
                 "validate",
                 "draft",
                 "ok" if not problems else "ungrounded",
                 int((time.monotonic() - started) * 1000),
-                {"problems": problems},
+                validate_meta,
             )
         )
         needs_human, reason = out.needs_human, out.reason
