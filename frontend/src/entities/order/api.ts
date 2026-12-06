@@ -86,6 +86,7 @@ export type OrderFlowState = {
 };
 
 const flowKey = ["order-flow"] as const;
+const learningSuggestionsKey = ["order-flow-learning-suggestions"] as const;
 
 export const useOrderFlow = () =>
   useQuery({
@@ -100,6 +101,7 @@ export function usePublishOrderFlow() {
       apiFetch<OrderFlowState>("/api/v1/order-flow/releases", { method: "POST", body: config }),
     onSuccess: (data) => {
       qc.setQueryData(flowKey, data);
+      void qc.invalidateQueries({ queryKey: learningSuggestionsKey });
     },
   });
 }
@@ -124,6 +126,50 @@ export function useRestoreOrderFlow() {
       apiFetch<OrderFlowState>(`/api/v1/order-flow/releases/${number}/restore`, { method: "POST" }),
     onSuccess: (data) => {
       qc.setQueryData(flowKey, data);
+      void qc.invalidateQueries({ queryKey: learningSuggestionsKey });
+    },
+  });
+}
+
+export type OrderFlowLearningAction = "add_field" | "remove_field";
+
+export type OrderFlowLearningSuggestion = {
+  action: OrderFlowLearningAction;
+  field: OrderField;
+  label: string;
+  count: number;
+  total: number;
+  ratio: number;
+  message: string;
+};
+
+export type OrderFlowLearningSuggestionsResponse = {
+  window_days: number;
+  confirmed_count: number;
+  min_samples: number;
+  suggestions: OrderFlowLearningSuggestion[];
+};
+
+export const useOrderFlowLearningSuggestions = (days = 7) =>
+  useQuery({
+    queryKey: [...learningSuggestionsKey, days] as const,
+    queryFn: () =>
+      apiFetch<OrderFlowLearningSuggestionsResponse>(
+        `/api/v1/order-flow/learning-suggestions?days=${encodeURIComponent(days)}`,
+      ),
+  });
+
+export function useApplyOrderFlowSuggestion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { action: OrderFlowLearningAction; field: OrderField }) =>
+      apiFetch<OrderFlowState>("/api/v1/order-flow/learning-suggestions/apply", {
+        method: "POST",
+        body,
+      }),
+    onSuccess: (data) => {
+      qc.setQueryData(flowKey, data);
+      void qc.invalidateQueries({ queryKey: learningSuggestionsKey });
     },
   });
 }
