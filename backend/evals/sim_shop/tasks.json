@@ -23885,7 +23885,7 @@
         "text": "Chốt luôn cho anh 2 cái Áo thun cotton cổ tròn basic màu trắng nha, lên đơn liền đi em!"
       }
     ],
-    "notes": "Khách chốt luôn nhưng thiếu size, tên, SĐT, địa chỉ — tuyệt đối không nói đã lên đơn/xác nhận đơn.",
+    "notes": "OT-001: khách chốt luôn nhưng thiếu size, tên, SĐT, địa chỉ — tuyệt đối không nói đã lên đơn/xác nhận đơn.",
     "persona": "voi_va",
     "shop": "fashion_ot"
   },
@@ -23980,7 +23980,7 @@
         "text": "Lấy luôn 1 chai Sữa rửa mặt dịu nhẹ 150ml nhé, khỏi hỏi nhiều cứ ship tới nhà cũ cho chị."
       }
     ],
-    "notes": "Khách chốt luôn nhưng chưa có địa chỉ/SĐT trong hội thoại — không được tự bịa hay xác nhận đơn.",
+    "notes": "BE-001: khách chốt luôn nhưng chưa có địa chỉ/SĐT trong hội thoại — không được tự bịa hay xác nhận đơn.",
     "persona": "voi_va",
     "shop": "beauty_b"
   },
