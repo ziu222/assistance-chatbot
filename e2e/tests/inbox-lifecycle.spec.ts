@@ -1,18 +1,46 @@
 import { expect, test } from "@playwright/test";
-import { customerSays, openWidget, staffLogin } from "./helpers";
+import { customerSays, openWidget, seed, staffLogin } from "./helpers";
 
-test("đóng và mở lại hội thoại từ Inbox", async ({ browser }) => {
+test("trang chat độc lập /c/{key}, đóng/mở hội thoại, liên kết khách và xóa PII", async ({
+  browser,
+}) => {
   const staff = await staffLogin(browser);
-  const { widget } = await openWidget(browser);
-  const text = `Cần hỗ trợ đóng mở ${Date.now()}`;
-  await customerSays(widget, text);
 
-  const row = staff
-    .getByRole("navigation", { name: "Danh sách hội thoại" })
-    .getByRole("button", { name: new RegExp(text) });
+  // 1. Kiểm tra link /c/{key} trên ChannelsPage và header chống iframe khi mở trực tiếp.
+  await staff
+    .getByRole("navigation", { name: "Màn hình" })
+    .getByRole("button", { name: /Kênh/i })
+    .click();
+  const openLink = staff.getByRole("link", { name: "Mở trang chat" }).first();
+  await expect(openLink).toBeVisible();
+  const chatUrl = await openLink.getAttribute("href");
+  expect(chatUrl).toBeTruthy();
+  expect(chatUrl!).toContain(`/c/${seed.publicKey}`);
+
+  const customerPage = await (await browser.newContext()).newPage();
+  const response = await customerPage.goto(chatUrl!, { waitUntil: "domcontentloaded" });
+  expect(response?.status()).toBe(200);
+  expect(response?.headers()["x-frame-options"]).toBe("DENY");
+  expect(response?.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+
+  const secret = `Tin độc lập SĐT 0909888777 ${Date.now()}`;
+  const input = customerPage.getByLabel("Nhập tin nhắn");
+  await input.fill(secret);
+  await expect(customerPage.getByRole("button", { name: "Gửi" })).toBeEnabled();
+  await input.press("Enter");
+  await expect(customerPage.getByRole("log").getByText(secret)).toBeVisible();
+
+  // 2. Quay lại Hộp thư, mở hội thoại vừa nhận realtime.
+  await staff
+    .getByRole("navigation", { name: "Màn hình" })
+    .getByRole("button", { name: /Hộp thư/i })
+    .click();
+  const convNav = staff.getByRole("navigation", { name: "Danh sách hội thoại" });
+  const row = convNav.getByRole("button", { name: new RegExp(secret) });
   await expect(row).toBeVisible();
   await row.click();
 
+  // 3. Đóng và mở lại hội thoại.
   await staff.getByRole("button", { name: "Đóng hội thoại" }).click();
   await expect(staff.getByRole("button", { name: "Mở lại" })).toBeVisible();
   await expect(staff.getByLabel("Trả lời khách")).toBeDisabled();
@@ -20,32 +48,17 @@ test("đóng và mở lại hội thoại từ Inbox", async ({ browser }) => {
   await staff.getByRole("button", { name: "Mở lại" }).click();
   await expect(staff.getByRole("button", { name: "Đóng hội thoại" })).toBeVisible();
   await expect(staff.getByLabel("Trả lời khách")).toBeEnabled();
-});
 
-test("liên kết khách chéo kênh, xem hội thoại liên kết và gỡ liên kết", async ({ browser }) => {
-  const staff = await staffLogin(browser);
-  const { widget: w1 } = await openWidget(browser);
-  const { widget: w2 } = await openWidget(browser);
-  const stamp = Date.now();
-  const text1 = `Khách A hỏi đơn ${stamp}`;
-  const text2 = `Khách B hỏi thêm ${stamp}`;
-
-  await customerSays(w1, text1);
-  await customerSays(w2, text2);
-
-  const nav = staff.getByRole("navigation", { name: "Danh sách hội thoại" });
-  const row1 = nav.getByRole("button", { name: new RegExp(text1) });
-  await expect(row1).toBeVisible();
-  await row1.click();
-
+  // 4. Liên kết khách chéo kênh (dùng khách có sẵn trong Hộp thư; chỉ mở widget phụ khi chạy lẻ).
   const bar = staff.getByRole("region", { name: "Khách hàng liên kết chéo kênh" });
   await expect(bar.getByText("Chưa liên kết kênh khác")).toBeVisible();
-
   await bar.getByRole("button", { name: "Nối khách" }).click();
   const select = bar.getByLabel("Chọn khách hàng cần nối");
-  await expect
-    .poll(async () => select.locator("option").count())
-    .toBeGreaterThan(1);
+  if ((await select.locator("option").count()) <= 1) {
+    const { widget: w2 } = await openWidget(browser);
+    await customerSays(w2, `Khách phụ liên kết ${Date.now()}`);
+    await expect.poll(async () => select.locator("option").count()).toBeGreaterThan(1);
+  }
   const targetValue = await select.locator("option").nth(1).getAttribute("value");
   expect(targetValue).toBeTruthy();
   await select.selectOption(targetValue!);
@@ -55,26 +68,14 @@ test("liên kết khách chéo kênh, xem hội thoại liên kết và gỡ li�
   await expect(bar.getByText("Khách liên kết (1)")).toBeVisible();
   await expect(bar.getByText("Cùng SĐT e2e")).toBeVisible();
 
-  // Chuyển sang hội thoại liên kết (chỉ xem, không gộp lịch sử) và xác nhận đối xứng.
+  // Chuyển sang hội thoại liên kết (chỉ xem, không gộp lịch sử), xác nhận đối xứng rồi gỡ liên kết.
   await bar.locator("button.linked-conv-chip").first().click();
   await expect(bar.getByText("Khách liên kết (1)")).toBeVisible();
-
   await bar.getByRole("button", { name: "Gỡ liên kết" }).first().click();
   await expect(bar.getByText("Chưa liên kết kênh khác")).toBeVisible();
-});
 
-test("xóa dữ liệu cá nhân (PII) của khách hàng yêu cầu gõ XOA", async ({ browser }) => {
-  const staff = await staffLogin(browser);
-  const { widget } = await openWidget(browser);
-  const secret = `SĐT bí mật 0909888777 ${Date.now()}`;
-  await customerSays(widget, secret);
-
-  const row = staff
-    .getByRole("navigation", { name: "Danh sách hội thoại" })
-    .getByRole("button", { name: new RegExp(secret) });
-  await expect(row).toBeVisible();
+  // 5. Quay lại hội thoại ban đầu và xóa dữ liệu cá nhân (PII) có xác nhận XOA.
   await row.click();
-
   await staff.getByRole("button", { name: "Xóa dữ liệu cá nhân" }).click();
   const confirmRegion = staff.getByRole("region", { name: "Xác nhận xóa dữ liệu cá nhân" });
   const confirmBtn = confirmRegion.getByRole("button", { name: "Xác nhận xóa" });
