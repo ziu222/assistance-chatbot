@@ -13,3 +13,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - LLM evaluation regression gate (Wilson 95% CI, paired McNemar test, token/latency budgets).
 - Supply-chain security & container publishing: CodeQL, Trivy SARIF, Gitleaks, `pip-audit`, `npm audit`, multi-stage non-root GHCR images with SPDX SBOM and SLSA Build Provenance.
 - Automated Release Drafter, Release Gate, and SemVer GitHub Releases with SHA-256 checksums.
+- Widget inline mode: mount into a host element via `data-target` with a sanitized `data-height`.
+- Customer links: link the same person across channels from the conversation workspace, with link cleanup on customer erasure.
