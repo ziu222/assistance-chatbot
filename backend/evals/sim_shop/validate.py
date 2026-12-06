@@ -57,6 +57,12 @@ CATEGORIES = {
     "hard_negative",
     "order_request",
 }
+EXTRA_CATEGORIES = {
+    "vi_informal",
+    "multi_intent",
+    "order_edge_cases",
+}
+ALL_CATEGORIES = CATEGORIES | EXTRA_CATEGORIES
 INTENTS = {
     "greeting",
     "faq",
@@ -200,6 +206,9 @@ def check(errors: list[str]) -> dict:  # noqa: C901, PLR0912, PLR0915
     for c in CATEGORIES:
         if counts[c] < MIN["per_category"]:
             errors.append(f"category {c}: {counts[c]} < {MIN['per_category']}")
+    for c in EXTRA_CATEGORIES:
+        if counts[c] < 10:
+            errors.append(f"extra category {c}: {counts[c]} < 10")
     if len({t["id"] for t in tasks}) != len(tasks):
         errors.append("duplicate task ids")
 
@@ -224,7 +233,7 @@ def check(errors: list[str]) -> dict:  # noqa: C901, PLR0912, PLR0915
     for t in tasks:
         tid, e, s = t["id"], t["expected"], shops[t["shop"]]
         texts = [m["text"] for m in t["messages"]]
-        if t["category"] not in CATEGORIES or t["persona"] not in personas:
+        if t["category"] not in ALL_CATEGORIES or t["persona"] not in personas:
             errors.append(f"{tid}: unknown category/persona")
         if not set(e["intents_any"]) <= INTENTS or e["reason"] not in REASONS:
             errors.append(f"{tid}: invalid intent or reason")

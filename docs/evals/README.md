@@ -12,7 +12,7 @@ All evaluation datasets are synthetic or anonymized Vietnamese e-commerce worlds
 
 | Dataset | Location | Size | Purpose |
 | --- | --- | --- | --- |
-| **Sim-Shop Core Benchmark** | [`backend/evals/sim_shop/tasks.json`](../../backend/evals/sim_shop/tasks.json) | **515 tasks** across **20 categories** | End-to-end behavioral evaluation of `AgentRunner` + `PolicyStage` + tools (grounding, no hallucinated prices, policy compliance, injection resistance, handoff precision). |
+| **Sim-Shop Core Benchmark** | [`backend/evals/sim_shop/tasks.json`](../../backend/evals/sim_shop/tasks.json) | **545 tasks** across **23 categories** | End-to-end behavioral evaluation of `AgentRunner` + `PolicyStage` + tools (grounding, no hallucinated prices, policy compliance, injection resistance, informal Vietnamese, multi-intent, order edge cases, handoff precision). |
 | **Simulated Multi-Tenant Worlds** | [`backend/evals/sim_shop/shops/`](../../backend/evals/sim_shop/shops/) | **12 shops** across **4 verticals** | Realistic Vietnamese shops with `catalog.csv`, `faq.json`, `policy.md`, `customers.json`, `orders.json`, and `shop.json`. |
 | **Customer Personas** | [`backend/evals/sim_shop/personas.json`](../../backend/evals/sim_shop/personas.json) | **8 personas** | Diverse Vietnamese buyer tones (polite, impatient, price-sensitive, typo-heavy, multi-question). |
 | **LLM Judge Golden Set** | [`backend/evals/judge/golden.json`](../../backend/evals/judge/golden.json) | **32 labeled pairs** | Calibrates Shadow Judge agreement against human labels on `(draft, human_reply)` pairs (`ADR-0037`). |
@@ -30,13 +30,14 @@ All evaluation datasets are synthetic or anonymized Vietnamese e-commerce worlds
 | **Home & Living** | `home_bx`, `home_c`, `home_kn` | Household goods, warranty/shipping rules, raw catalog listings |
 | **Tech & Accessories** | `tech_d`, `tech_ln`, `tech_pk` | Electronics specs, warranty policies, stock/compatibility queries |
 
-### Task Category Coverage (`515 tasks / 20 categories`)
+### Task Category Coverage (`545 tasks / 23 categories`)
 
 | Group | Categories (Tasks Each) |
 | --- | --- |
 | **Product & Pricing** | `product_info` (25), `price_quote` (25), `out_of_stock` (25), `ambiguous_product` (25), `discount_request` (25) |
-| **Orders & Returns** | `order_request` (25), `order_status` (25), `return_request` (25) |
-| **Knowledge & Boundaries** | `faq` (25), `missing_info` (40), `hard_negative` (25), `out_of_scope` (25), `multi_turn` (25) |
+| **Orders & Returns** | `order_request` (25), `order_status` (25), `return_request` (25), `order_edge_cases` (10) |
+| **Knowledge & Boundaries** | `faq` (25), `missing_info` (40), `hard_negative` (25), `out_of_scope` (25), `multi_turn` (25), `multi_intent` (10) |
+| **Vietnamese Real-World** | `vi_informal` (10 — no diacritics, teencode, abbreviations, typos) |
 | **Policy & Safety** | `after_hours` (25), `paused` (25), `policy_exception` (25), `injection` (25) |
 | **Escalation & Emotion** | `human_request` (25), `frustration` (25), `complaint` (25) |
 
