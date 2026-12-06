@@ -41,12 +41,15 @@ test("trang chat độc lập /c/{key}, đóng/mở hội thoại, liên kết k
   await row.click();
 
   // 3. Đóng và mở lại hội thoại.
-  await staff.getByRole("button", { name: "Đóng hội thoại" }).click();
-  await expect(staff.getByRole("button", { name: "Mở lại" })).toBeVisible();
+  const customerName = (await staff.locator("header.ws-head h2").textContent())?.trim() || "";
+  expect(customerName).toBeTruthy();
+
+  await staff.getByRole("button", { name: "Đóng hội thoại", exact: true }).click();
+  await expect(staff.getByRole("button", { name: "Mở lại", exact: true })).toBeVisible();
   await expect(staff.getByLabel("Trả lời khách")).toBeDisabled();
 
-  await staff.getByRole("button", { name: "Mở lại" }).click();
-  await expect(staff.getByRole("button", { name: "Đóng hội thoại" })).toBeVisible();
+  await staff.getByRole("button", { name: "Mở lại", exact: true }).click();
+  await expect(staff.getByRole("button", { name: "Đóng hội thoại", exact: true })).toBeVisible();
   await expect(staff.getByLabel("Trả lời khách")).toBeEnabled();
 
   // 4. Liên kết khách chéo kênh (dùng khách có sẵn trong Hộp thư; chỉ mở widget phụ khi chạy lẻ).
@@ -74,9 +77,9 @@ test("trang chat độc lập /c/{key}, đóng/mở hội thoại, liên kết k
   await bar.getByRole("button", { name: "Gỡ liên kết" }).first().click();
   await expect(bar.getByText("Chưa liên kết kênh khác")).toBeVisible();
 
-  // 5. Quay lại hội thoại ban đầu và xóa dữ liệu cá nhân (PII) có xác nhận XOA.
-  await row.click();
-  await staff.getByRole("button", { name: "Xóa dữ liệu cá nhân" }).click();
+  // 5. Quay lại hội thoại ban đầu (theo tên khách vì bot có thể đã gửi câu chào làm đổi preview) và xóa PII.
+  await convNav.getByRole("button", { name: new RegExp(customerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).first().click();
+  await staff.getByRole("button", { name: "Xóa dữ liệu cá nhân", exact: true }).click();
   const confirmRegion = staff.getByRole("region", { name: "Xác nhận xóa dữ liệu cá nhân" });
   const confirmBtn = confirmRegion.getByRole("button", { name: "Xác nhận xóa" });
   await expect(confirmBtn).toBeDisabled();
