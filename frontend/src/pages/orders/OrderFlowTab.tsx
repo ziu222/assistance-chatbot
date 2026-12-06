@@ -3,7 +3,9 @@ import {
   ALL_ORDER_FIELDS,
   DESTINATION_LABELS,
   FIELD_LABELS,
+  useApplyOrderFlowSuggestion,
   useOrderFlow,
+  useOrderFlowLearningSuggestions,
   usePublishOrderFlow,
   useRestoreOrderFlow,
   useSuggestOrderFlow,
@@ -267,6 +269,72 @@ function FlowEditor({
   );
 }
 
+function LearningSuggestionsCard({ canManage }: { canManage: boolean }) {
+  const query = useOrderFlowLearningSuggestions(7);
+  const apply = useApplyOrderFlowSuggestion();
+  const [appliedMsg, setAppliedMsg] = useState<string | null>(null);
+
+  if (query.isPending || query.isError || !query.data) return null;
+  const { window_days, confirmed_count, min_samples, suggestions } = query.data;
+
+  return (
+    <section className="card stack" aria-label="Gợi ý học quy trình đặt hàng">
+      <div className="row">
+        <h3>Gợi ý học từ đơn đã xác nhận ({window_days} ngày qua)</h3>
+        <span className="badge">{confirmed_count} đơn</span>
+      </div>
+      {appliedMsg && <p role="status">{appliedMsg}</p>}
+      {apply.isError && (
+        <p className="error" role="alert">
+          Không áp dụng được gợi ý. Thử lại sau.
+        </p>
+      )}
+      {confirmed_count < min_samples ? (
+        <p className="muted">
+          Cần ít nhất {min_samples} đơn xác nhận trong {window_days} ngày gần nhất để hệ thống đề xuất
+          cải tiến quy trình.
+        </p>
+      ) : suggestions.length === 0 ? (
+        <p className="muted">
+          Quy trình hiện tại đang khớp tốt với {confirmed_count} đơn gần đây, chưa có đề xuất thay đổi.
+        </p>
+      ) : (
+        <ul className="plain stack">
+          {suggestions.map((s) => (
+            <li key={`${s.action}-${s.field}`} className="row">
+              <span>
+                {s.message}{" "}
+                <span className="badge">{Math.round(s.ratio * 100)}%</span>
+              </span>
+              {canManage && (
+                <button
+                  type="button"
+                  disabled={apply.isPending}
+                  onClick={() => {
+                    setAppliedMsg(null);
+                    apply.mutate(
+                      { action: s.action, field: s.field },
+                      {
+                        onSuccess: (next) => {
+                          setAppliedMsg(
+                            `Đã cập nhật quy trình (${s.action === "add_field" ? "thêm" : "bỏ"} ${s.label}) và phát hành Bản #${next.current}.`,
+                          );
+                        },
+                      },
+                    );
+                  }}
+                >
+                  {apply.isPending ? "Đang áp dụng…" : "Áp dụng & Phát hành"}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function OrderFlowTab({ canManage }: { canManage: boolean }) {
   const flow = useOrderFlow();
   const restore = useRestoreOrderFlow();
@@ -285,6 +353,7 @@ export function OrderFlowTab({ canManage }: { canManage: boolean }) {
   return (
     <div className="stack">
       {!canManage && <p className="muted">Bạn chỉ có quyền xem cấu hình quy trình đặt hàng.</p>}
+      <LearningSuggestionsCard canManage={canManage} />
       <FlowEditor key={current ?? "draft"} initial={config} currentNumber={current} canManage={canManage} />
       <section className="card stack" aria-label="Lịch sử phiên bản quy trình đặt hàng">
         <h3>Lịch sử phát hành</h3>
