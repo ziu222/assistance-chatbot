@@ -139,7 +139,8 @@ export function useEraseCustomerPii() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: conversationKeys.all });
       void qc.invalidateQueries({ queryKey: ["conversation"] });
-      void qc.invalidateQueries({ queryKey: ["messages"] });
+      // Xóa cache tin nhắn cũ ngay để không còn giữ PII trong bộ nhớ (useTimeline tải tăng dần).
+      void qc.resetQueries({ queryKey: ["messages"] });
       void qc.invalidateQueries({ queryKey: ["handoffs"] });
       void qc.invalidateQueries({ queryKey: ["order-requests"] });
       void qc.invalidateQueries({ queryKey: customerLinkKeys.all });
