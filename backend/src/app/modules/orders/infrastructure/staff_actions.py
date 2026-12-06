@@ -202,7 +202,8 @@ async def close_request(
                 "UPDATE order_requests SET status = :st, closed_at = now(), updated_at = now(), "
                 "confirmed_by = CASE WHEN :st = 'confirmed' THEN CAST(:u AS uuid) END "
                 "WHERE tenant_id = :t AND id = :id AND status IN ('collecting','ready') "
-                "RETURNING conversation_id, channel, staff_edited, unverified, missing_fields"
+                "RETURNING conversation_id, channel, customer_fields, "
+                "staff_edited, unverified, missing_fields"
             ),
             {"st": status, "u": user_id, "t": tenant_id, "id": request_id},
         )
@@ -241,6 +242,7 @@ async def close_request(
         },
     )
     # Đã chiếu: tên trường, không giá trị (§4.3). Nguồn cho gợi ý chỉnh quy trình ở bước 4.
+    filled_fields = sorted(k for k, v in (r.customer_fields or {}).items() if v)
     await record_signal(
         s,
         tenant_id,
@@ -249,6 +251,7 @@ async def close_request(
         {
             "order_request_id": str(request_id),
             "channel": r.channel,
+            "filled_fields": filled_fields,
             "staff_edited": list(r.staff_edited),
             "unverified_left": list(r.unverified),
             "missing_at_close": list(r.missing_fields),
