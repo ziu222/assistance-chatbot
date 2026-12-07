@@ -1,0 +1,91 @@
+code = "vi"
+name = "Vietnamese"
+native_name = "Tiếng Việt"
+script = "latin"
+
+[rules]
+greeting_words = [
+  "xin",
+  "chao",
+  "alo",
+  "shop",
+  "oi",
+  "ad",
+  "ban",
+  "a",
+  "da",
+  "vang",
+  "nhe",
+  "nha",
+]
+thanks_words = ["cam", "on", "tks"]
+handoff_phrases = [
+  "gap nguoi",
+  "gap nhan vien",
+  "nhan vien",
+  "nguoi that",
+  "tu van vien",
+  "chu shop",
+  "quan ly",
+  "khieu nai",
+  "lua dao",
+  "hoan tien",
+]
+greeting_reply = "Dạ em chào anh/chị ạ! Em có thể hỗ trợ gì cho anh/chị ạ?"
+thanks_reply = "Dạ không có gì ạ! Anh/chị cần em hỗ trợ thêm gì cứ nhắn em nhé."
+
+[safety]
+order_claim_patterns = [
+  "dat (hang |don )?thanh cong",
+  "da (duoc )?xac nhan (don|dat)",
+  "don (hang )?.{0,30}da duoc xac nhan",
+  "da len don",
+  "da chot don",
+  "da tao don",
+]
+positive_order_claim_examples = [
+  "Dạ đơn của mình đã đặt hàng thành công rồi ạ.",
+  "Em đã xác nhận đơn cho anh chị nhé.",
+  "Shop đã lên đơn và giao chiều nay ạ.",
+]
+negative_order_claim_examples = [
+  "Dạ em ghi nhận thông tin, nhân viên sẽ gọi xác nhận đơn cho anh/chị ạ.",
+  "Anh/chị cho em xin địa chỉ nhận hàng để hoàn tất phiếu đặt hàng nhé.",
+]
+
+[detection]
+markers = [
+  "khong",
+  "nhieu",
+  "bao nhieu",
+  "con hang",
+  "het hang",
+  "gia bn",
+  "shop oi",
+  "cho minh",
+  "cho em",
+  "anh chi",
+  "duoc khong",
+  "phi ship",
+  "noi thanh",
+  "ngoai thanh",
+  "doi tra",
+  "bao hanh",
+  "mau trang",
+  "mau den",
+  "co san",
+  "lay luon",
+  "chot don",
+  "thanh toan",
+  "chuyen khoan",
+]
+
+[order_fields]
+product = "sản phẩm"
+variant = "size/màu"
+quantity = "số lượng"
+name = "tên người nhận"
+phone = "số điện thoại"
+address = "địa chỉ nhận hàng"
+delivery_time = "thời gian nhận hàng"
+note = "ghi chú"

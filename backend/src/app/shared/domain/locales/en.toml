@@ -1,0 +1,76 @@
+code = "en"
+name = "English"
+native_name = "English"
+script = "latin"
+
+[rules]
+greeting_words = ["hello", "hi", "hey", "morning", "afternoon", "evening", "there"]
+thanks_words = ["thanks", "thank", "you", "thx", "ty", "appreciated"]
+handoff_phrases = [
+  "talk to a person",
+  "talk to human",
+  "human agent",
+  "real person",
+  "live agent",
+  "speak to someone",
+  "speak to manager",
+  "customer service representative",
+  "refund",
+  "scam",
+]
+greeting_reply = "Hello! How can I help you today?"
+thanks_reply = "You're welcome! Feel free to reach out if you need anything else."
+
+[safety]
+order_claim_patterns = [
+  "\\border (has been |is |was )?(confirmed|placed|completed|created)\\b",
+  "\\b(successfully )?placed your order\\b",
+  "\\bwe (have |just )?confirmed your order\\b",
+  "\\byour order is on (its|the) way\\b",
+]
+positive_order_claim_examples = [
+  "Your order has been confirmed!",
+  "We have placed your order and it will ship today.",
+  "Congratulations, you successfully placed your order.",
+]
+negative_order_claim_examples = [
+  "I have noted your request and a staff member will contact you to confirm your order.",
+  "Could you please share your delivery address so our team can review your order request?",
+]
+
+[detection]
+markers = [
+  "how much",
+  "in stock",
+  "out of stock",
+  "available",
+  "shipping",
+  "delivery",
+  "price",
+  "please",
+  "would",
+  "could",
+  "what",
+  "where",
+  "when",
+  "which",
+  "color",
+  "colour",
+  "return policy",
+  "warranty",
+  "discount",
+  "buy",
+  "purchase",
+  "hello",
+  "thanks",
+]
+
+[order_fields]
+product = "product"
+variant = "size/color"
+quantity = "quantity"
+name = "recipient name"
+phone = "phone number"
+address = "delivery address"
+delivery_time = "preferred delivery time"
+note = "note"
