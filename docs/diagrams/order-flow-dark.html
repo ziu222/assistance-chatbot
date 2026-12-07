@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Atlas Order Flow &amp; Learning Loop</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #2d3142;
+      --color-ink:     #f5f5f5;
+      --color-muted:   #bfc0c0;
+      --color-accent:  #38bdf8;   /* Atlas sky-700 */
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <h1>Order flow &amp; learning loop</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 668" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="order-flow-dark-title order-flow-dark-desc">
+        <title id="order-flow-dark-title">Atlas order flow and learning loop</title>
+        <desc id="order-flow-dark-desc">The bot fills an order request until every required field is present, staff confirm it, and confirmed orders feed field suggestions that the shop owner approves into a new order-flow release.</desc>
+        <defs>
+          <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.9" fill="rgba(245,245,245,0.10)"/>
+          </pattern>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bfc0c0"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#2d3142"/>
+        <rect width="100%" height="100%" fill="url(#dots)" opacity="0.55"/>
+
+        <!-- Arrows (drawn first, behind nodes) -->
+        <line x1="340" y1="88" x2="340" y2="120" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="340" y1="172" x2="340" y2="204" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="340" y1="256" x2="340" y2="288" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Decision NO → ask one field -->
+        <line x1="240" y1="336" x2="200" y2="336" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Ask one field → back into order request -->
+        <path d="M120 312 V238 Q120 230 128 230 H240" fill="none" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Decision YES → ready -->
+        <line x1="340" y1="384" x2="340" y2="416" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Ready → confirmed -->
+        <line x1="340" y1="468" x2="340" y2="508" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Confirmed → suggestions -->
+        <line x1="420" y1="532" x2="660" y2="532" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Suggestions → publish -->
+        <line x1="760" y1="508" x2="760" y2="364" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Publish → order request config -->
+        <path d="M760 312 V238 Q760 230 752 230 H440" fill="none" stroke="#bfc0c0" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+
+        <!-- Arrow labels -->
+        <rect x="208" y="316" width="24" height="12" rx="2" fill="#2d3142"/>
+        <text x="220" y="325" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.12em">NO</text>
+
+        <rect x="348" y="394" width="32" height="12" rx="2" fill="#2d3142"/>
+        <text x="364" y="403" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.12em">YES</text>
+
+        <rect x="348" y="482" width="92" height="12" rx="2" fill="#2d3142"/>
+        <text x="394" y="491" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.12em">STAFF CONFIRMS</text>
+
+        <rect x="496" y="512" width="88" height="12" rx="2" fill="#2d3142"/>
+        <text x="540" y="521" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.12em">FILLED_FIELDS</text>
+
+        <rect x="768" y="430" width="60" height="12" rx="2" fill="#2d3142"/>
+        <text x="798" y="439" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.12em">OWNER OK</text>
+
+        <rect x="564" y="212" width="72" height="12" rx="2" fill="#2d3142"/>
+        <text x="600" y="221" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.12em">NEW CONFIG</text>
+
+        <!-- Start oval -->
+        <rect x="260" y="40" width="160" height="48" rx="20" fill="rgba(245,245,245,0.03)" stroke="rgba(245,245,245,0.30)" stroke-width="1"/>
+        <text x="340" y="62" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Order intent</text>
+        <text x="340" y="76" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">any channel</text>
+
+        <!-- Step: catalog -->
+        <rect x="240" y="120" width="200" height="52" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <text x="340" y="143" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Check stock &amp; price</text>
+        <text x="340" y="158" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">search_products</text>
+
+        <!-- Step: order request -->
+        <rect x="240" y="204" width="200" height="52" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <text x="340" y="227" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Fill order request</text>
+        <text x="340" y="242" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">status: collecting</text>
+
+        <!-- Decision -->
+        <polygon points="340,288 440,336 340,384 240,336" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <text x="340" y="334" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">All required</text>
+        <text x="340" y="348" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">fields filled?</text>
+
+        <!-- Step: ask one field -->
+        <rect x="40" y="312" width="160" height="48" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <text x="120" y="333" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Ask one field</text>
+        <text x="120" y="348" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">bot keeps asking</text>
+
+        <!-- Step: ready (focal) -->
+        <rect x="240" y="416" width="200" height="52" rx="6" fill="rgba(56,189,248,0.10)" stroke="#38bdf8" stroke-width="1"/>
+        <text x="340" y="439" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Ready → staff ticket</text>
+        <text x="340" y="454" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">needs_human · reason=order</text>
+
+        <!-- End oval: confirmed -->
+        <rect x="260" y="508" width="160" height="52" rx="20" fill="rgba(245,245,245,0.03)" stroke="rgba(245,245,245,0.30)" stroke-width="1"/>
+        <text x="340" y="530" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Confirmed</text>
+        <text x="340" y="545" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">order_confirmed signal</text>
+
+        <!-- Step: suggestions -->
+        <rect x="660" y="508" width="200" height="52" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <text x="760" y="531" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Suggest field change</text>
+        <text x="760" y="546" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">7 days · ≥5 orders · ≥60%</text>
+
+        <!-- Step: publish (focal) -->
+        <rect x="660" y="312" width="200" height="52" rx="6" fill="rgba(56,189,248,0.10)" stroke="#38bdf8" stroke-width="1"/>
+        <text x="760" y="335" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Publish new OrderFlow</text>
+        <text x="760" y="350" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">order_flow_releases</text>
+
+        <!-- Legend -->
+        <line x1="40" y1="600" x2="920" y2="600" stroke="rgba(245,245,245,0.10)" stroke-width="0.8"/>
+        <text x="40" y="616" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGEND · SHAPE CARRIES TYPE</text>
+
+        <rect x="40" y="632" width="24" height="12" rx="6" fill="rgba(245,245,245,0.03)" stroke="rgba(245,245,245,0.30)" stroke-width="1"/>
+        <text x="72" y="642" fill="#bfc0c0" font-size="8.5" font-family="'Geist', sans-serif">Start / end</text>
+
+        <rect x="184" y="632" width="24" height="12" rx="2" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <text x="216" y="642" fill="#bfc0c0" font-size="8.5" font-family="'Geist', sans-serif">Step</text>
+
+        <polygon points="300,638 312,632 324,638 312,644" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <text x="336" y="642" fill="#bfc0c0" font-size="8.5" font-family="'Geist', sans-serif">Decision</text>
+
+        <rect x="428" y="632" width="24" height="12" rx="2" fill="rgba(56,189,248,0.10)" stroke="#38bdf8" stroke-width="1"/>
+        <text x="460" y="642" fill="#bfc0c0" font-size="8.5" font-family="'Geist', sans-serif">Human checkpoint</text>
+
+        <line x1="588" y1="638" x2="616" y2="638" stroke="#bfc0c0" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="624" y="642" fill="#bfc0c0" font-size="8.5" font-family="'Geist', sans-serif">Config feeds the next order</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
