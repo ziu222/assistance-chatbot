@@ -34,6 +34,7 @@ Use [0000-template.md](0000-template.md) when proposing a new ADR.
 | [ADR-0028](0028-prompt-layout-for-caching.md) | Prompt Layout for Caching | Stable prefix ordering (system prompt + knowledge block before dynamic conversation turns) to maximize LLM prompt cache hit rates. |
 | [ADR-0030](0030-stateless-model-durable-knowledge.md) | Stateless Model, Durable Knowledge | Business facts, prices, inventory, and shop policies stay in versioned PostgreSQL releases — never fine-tuned into model weights. |
 | [ADR-0034](0034-flexible-knowledge-sources.md) | Flexible Knowledge Sources | Support tolerant Vietnamese CSV uploads, Google Sheets scheduled sync, and starter knowledge packs with placeholder guards. |
+| [ADR-0040](0040-multilingual-locale-packs-and-currency.md) | Multilingual Locale Packs, Multi-Currency & Safe Degradation | Decouple tenant/staff/conversation locales (BCP-47), centralize deterministic language rules in declarative `LocalePack` TOML files, support minor-unit ISO-4217 currencies without breaking prompt caching, and gate Autopilot per `(intent, locale)`. |
 
 ## 4. Conversation Policy & Trust Ladder
 
