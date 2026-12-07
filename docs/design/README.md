@@ -1,6 +1,6 @@
 # Design Specifications
 
-Atlas was designed and built incrementally in **six cohesive engineering steps**. Each specification defines the domain model, invariants, database schema, API contracts, failure modes, and verification strategy before implementation.
+Atlas was designed and built incrementally in **seven cohesive engineering steps**. Each specification defines the domain model, invariants, database schema, API contracts, failure modes, and verification strategy before implementation.
 
 ## Specification Roadmap
 
@@ -12,6 +12,7 @@ Atlas was designed and built incrementally in **six cohesive engineering steps**
 | **Step 3** | [04 — Shadow Comparison & Calibrated Judge](04-shadow-comparison.md) | Blind background drafts paired with staff replies, calibrated LLM Judge scoring on golden pairs, owner labeling, readiness threshold calculation | `shadow` | `ADR-0037` |
 | **Step 4** | [05 — Learning via Versioned Knowledge Releases](05-learning.md) | Drafts surfaced in inbox, edit tracking, knowledge candidates from staff edits, versioned knowledge releases gated by regression evals | `learning`, `knowledge` | `ADR-0038` |
 | **Step 5** | [06 — Per-Intent Autopilot Behind Send Gate](06-autopilot.md) | 13-rule fail-closed send gate (`outbound/domain/gate.py`), per-intent promotion, post-send monitoring, automatic demotion on regressions or corrections | `outbound`, `agent_runtime` | `ADR-0033`, `ADR-0039` |
+| **Step 6** | [07 — Multilingual, Multi-Currency & Production Resilience](07-multilingual-and-globalization.md) | 3-tier BCP-47 locale model, declarative `LocalePack` registry, minor-unit ISO-4217 currencies & E.164 phones, cache-preserving cross-lingual RAG & ONNX classifier circuit breakers, per-`(intent, locale)` Autopilot gating | `shared`, `agent_runtime`, `knowledge`, `orders`, `outbound` | `ADR-0040` |
 
 ## Architectural Reading Order
 

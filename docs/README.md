@@ -6,10 +6,10 @@ Welcome to the Atlas engineering documentation. All documentation is organized b
 
 | Section | Purpose | Entry Point |
 | --- | --- | --- |
-| **Design Specifications** | End-to-end system designs across Steps 1–5 (Webchat → Agent → Orders/Multi-Channel → Shadow → Learning → Autopilot) | [docs/design/README.md](design/README.md) |
-| **Architecture Decision Records (ADRs)** | 22 immutable architectural decisions grouped into 5 domains (`ADR-0008` – `ADR-0039`) | [docs/adr/README.md](adr/README.md) |
+| **Design Specifications** | End-to-end system designs across Steps 1–6 (Webchat → Agent → Orders/Multi-Channel → Shadow → Learning → Autopilot → Multilingual & Globalization) | [docs/design/README.md](design/README.md) |
+| **Architecture Decision Records (ADRs)** | 23 immutable architectural decisions grouped into 5 domains (`ADR-0008` – `ADR-0040`) | [docs/adr/README.md](adr/README.md) |
 | **Modular Guides** | Step-by-step operational & developer guides (pipeline walkthrough, local dev, channels, evals, deployment) | [docs/guides/README.md](guides/README.md) |
-| **Evals & Test Datasets** | AI evaluation methodology, statistical gates (Wilson CI / McNemar), `sim_shop` (515 tasks, 12 shops), and 13 benchmark reports | [docs/evals/README.md](evals/README.md) |
+| **Evals & Test Datasets** | AI evaluation methodology, statistical gates (Wilson CI / McNemar), `sim_shop` (545 tasks, 12 shops), and 13 benchmark reports | [docs/evals/README.md](evals/README.md) |
 | **Website Embed Recipes** | Platform-specific widget embedding guides (WordPress, Haravan, Sapo, Shopify, Wix, Webflow, HTML/SPA) | [docs/embed/README.md](embed/README.md) |
 | **Operations & Runbooks** | Production health checks, AI kill-switch, secret rotation, outbox recovery, backup/restore | [docs/ops/runbook.md](ops/runbook.md) · [docs/runbooks/outbox.md](runbooks/outbox.md) |
 | **Interactive Diagrams** | Explorable HTML architecture, Trust Ladder, and Autopilot Send-Gate diagrams | [Architecture](diagrams/atlas-architecture.html) · [Trust Ladder](diagrams/trust-ladder.html) · [Autopilot Pipeline](diagrams/autopilot-pipeline.html) |
