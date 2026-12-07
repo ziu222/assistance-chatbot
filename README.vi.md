@@ -61,8 +61,10 @@ Atlas được xây dựng theo kiến trúc **FastAPI Modular Monolith (Clean A
 ### Các cam kết kiến trúc cốt lõi
 - **Thu nhận tin nhắn đúng 1 lần & Transactional Outbox:** Chống trùng tin nhắn bằng unique index, cấp số thứ tự `sequence` liên tục dưới khóa dòng cùng transaction với bản ghi outbox — [ADR-0013](docs/adr/0013-idempotency-sequence-outbox.md).
 - **Cô lập đa tenant chặt chẽ phía server:** Khóa ngoại tổng hợp `(tenant_id, id)` và PostgreSQL Row-Level Security (RLS) — [ADR-0014](docs/adr/0014-tenant-context-customer-identity.md).
-- **Widget nhúng cô lập & trang chat độc lập:** `loader.js` (`< 2 kB` gzip) chạy trong closed Shadow DOM, iframe `/w/{key}` dùng Bearer JWT (không qua `postMessage`), CSP `frame-ancestors` động (hỗ trợ wildcard một cấp opt-in + tín hiệu nhúng thụ động không SSRF), và trang chat độc lập `/c/{key}` (`frame-ancestors 'none'`) — [ADR-0017](docs/adr/0017-widget-iframe-token-origin.md).
+- **Widget nhúng cô lập & trang chat độc lập:** `loader.js` (`≈ 2.1 kB` gzip, ngân sách phát hành `4 kB`) chạy trong closed Shadow DOM, iframe `/w/{key}` dùng Bearer JWT (không qua `postMessage`), CSP `frame-ancestors` động (hỗ trợ wildcard một cấp opt-in + tín hiệu nhúng thụ động không SSRF), và trang chat độc lập `/c/{key}` (`frame-ancestors 'none'`) — [ADR-0017](docs/adr/0017-widget-iframe-token-origin.md).
 - **Đa kênh hợp nhất:** Gom Webchat, Facebook Messenger và Zalo OA về chung `NormalizedChannelEvent` & `outbound_deliveries`, xác minh chữ ký webhook HMAC, mã hóa credentials bằng Fernet — [ADR-0036](docs/adr/0036-unified-multichannel-inbox.md).
+- **Xóa dữ liệu cá nhân khách (PII erasure):** Một thao tác của nhân viên (`POST /api/v1/customers/{id}/erase-pii`, có CSRF) ẩn danh khách, định danh kênh và liên kết khách, đóng hội thoại, xóa nội dung tin nhắn, tóm tắt handoff và thông tin khách trong phiếu đặt hàng trong một transaction lọc theo tenant.
+- **Học quy trình đặt hàng:** Đơn đã xác nhận ghi lại các trường khách thực sự điền (`filled_fields`); inbox gợi ý thêm/bớt trường bắt buộc khi đủ mẫu, chủ shop duyệt thì phát hành bản `OrderFlow` mới có phiên bản.
 - **Model không lưu trạng thái, tri thức bền vững trong DB:** Giá, tồn kho và chính sách sống trong các bản phát hành PostgreSQL có kiểm soát phiên bản; tự động failover giữa Anthropic và OpenAI — [ADR-0015](docs/adr/0015-llm-provider-abstraction-and-failover.md), [ADR-0030](docs/adr/0030-stateless-model-durable-knowledge.md).
 
 ---
@@ -87,7 +89,7 @@ Xem tài liệu đầy đủ tại **[docs/evals/README.md](docs/evals/README.md
 
 | Bộ dữ liệu (`backend/evals/`) | Quy mô | Mục đích |
 |---|---|---|
-| **Sim-Shop Benchmark** (`sim_shop/tasks.json`) | **515 tasks** · **20 nhóm tình huống** | Đo grounding, chống bịa giá, tuân thủ chính sách, chống prompt injection và độ chính xác handoff. |
+| **Sim-Shop Benchmark** (`sim_shop/tasks.json`) | **545 tasks** · **23 nhóm tình huống** | Đo grounding, chống bịa giá, tuân thủ chính sách, chống prompt injection, tiếng Việt khẩu ngữ, đa ý định, ca biên đặt hàng và độ chính xác handoff. |
 | **Cửa hàng giả lập đa ngành** (`sim_shop/shops/`) | **12 shop** · **4 ngành hàng** | Mỹ phẩm (`beauty_*`), Thời trang (`fashion_*`), Gia dụng (`home_*`), Công nghệ (`tech_*`) kèm `catalog.csv`, `faq.json`, `policy.md`, `orders.json`. |
 | **Chân dung khách hàng** (`sim_shop/personas.json`) | **8 personas** | Giả lập nhiều phong cách nhắn tin tiếng Việt thực tế. |
 | **Bộ vàng LLM Judge** (`judge/golden.json`) | **32 cặp gán nhãn** | Hiệu chuẩn độ đồng thuận của Shadow Judge với đánh giá của con người. |
@@ -129,6 +131,6 @@ Xem chi tiết tại [02 — Local Development & Testing](docs/guides/02-local-d
 
 ```bash
 make dev-infra          # Khởi chạy PostgreSQL 17 (pgvector) + Redis 7
-make test               # Chạy toàn bộ test backend (884+), frontend (61+), widget
+make test               # Chạy toàn bộ test backend (909), frontend (62), widget
 make prod-up            # Chạy full stack Docker production-like trên máy local
 ```
