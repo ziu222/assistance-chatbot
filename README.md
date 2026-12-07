@@ -48,6 +48,7 @@ Atlas never turns an LLM loose on customers on day one. Every tenant progresses 
 - **Readiness gate (first enable)**: An intent can only be promoted to Autopilot after collecting at least **30 blind Shadow pairs** on the current primary draft model, with a **calibrated judge**, `≥ 85%` sendable rate, `≤ 2%` wrong rate, and `0` critical amount/policy conflicts.
 - **Knowledge release protection**: Every knowledge release runs a per-intent behavioral eval suite (checking grounding, no hallucinated numbers, and no unnecessary handoffs, with `entry_id` + `entry_hash` staleness guards on price/shipping assertions). Regressing Learning releases are blocked from publishing; manual owner edits still publish and auto-demote only the affected intents (`eval_regressed`).
 - **Config & model drift protection**: Changing the template, template version, prompt version, or `classify`/`draft` route models immediately stops auto-sending (`config_changed`) until re-verified.
+- **Order-flow learning**: Confirmed orders record which fields customers actually filled (`filled_fields`); the inbox suggests adding or dropping required order fields once enough samples exist, and an owner approval publishes a new versioned `OrderFlow` (`GET/POST /api/v1/order-flow/learning-suggestions`).
 
 ---
 
@@ -69,6 +70,7 @@ Atlas is a **FastAPI modular monolith** backed by **PostgreSQL 17** and **Redis*
 - **Isolated iframe widget**: Customer chat runs inside a sandboxed iframe (`loader.js` → `/w/<public_key>`) with signed Bearer JWTs and a `frame-ancestors` origin allowlist — [ADR-0017](docs/adr/0017-widget-iframe-token-origin.md).
 - **Signal-only realtime SSE**: Outbox relay polls PostgreSQL via `SKIP LOCKED` and fans out ID-only signals through Redis pub/sub to FastAPI SSE streams; REST remains the source of truth — [ADR-0018](docs/adr/0018-realtime-sse-signals.md).
 - **DB-backed staff sessions**: Admin inbox authenticates with `__Host-sid` session cookies stored in PostgreSQL — [ADR-0029](docs/adr/0029-minimal-staff-auth.md).
+- **Customer PII erasure**: One staff action (`POST /api/v1/customers/{id}/erase-pii`, CSRF-protected) anonymizes the customer, their channel identities and customer links, closes their conversations, redacts message content and handoff summaries, and clears customer fields on order requests in a single tenant-scoped transaction.
 - **Stateless models, durable knowledge**: Business facts, policies, and product catalogs live in versioned PostgreSQL releases rather than model memory, with provider abstraction and automatic failover across Anthropic and OpenAI routes — [ADR-0015](docs/adr/0015-llm-provider-abstraction-and-failover.md), [ADR-0030](docs/adr/0030-stateless-model-durable-knowledge.md).
 
 ---
