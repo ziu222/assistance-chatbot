@@ -73,6 +73,18 @@ Atlas is a **FastAPI modular monolith** backed by **PostgreSQL 17** and **Redis*
 - **Customer PII erasure**: One staff action (`POST /api/v1/customers/{id}/erase-pii`, CSRF-protected) anonymizes the customer, their channel identities and customer links, closes their conversations, redacts message content and handoff summaries, and clears customer fields on order requests in a single tenant-scoped transaction.
 - **Stateless models, durable knowledge**: Business facts, policies, and product catalogs live in versioned PostgreSQL releases rather than model memory, with provider abstraction and automatic failover across Anthropic and OpenAI routes — [ADR-0015](docs/adr/0015-llm-provider-abstraction-and-failover.md), [ADR-0030](docs/adr/0030-stateless-model-durable-knowledge.md).
 
+### Unified Multi-Channel Flow
+
+Every channel is a two-way adapter: inbound webhooks are verified, de-duplicated and normalized into one `NormalizedChannelEvent`, and replies leave through `outbound_deliveries` after the send gate checks each channel's `ChannelCapabilities` — [ADR-0036](docs/adr/0036-unified-multichannel-inbox.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/multichannel-flow-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/multichannel-flow-light.png">
+  <img src="docs/assets/multichannel-flow-light.png" width="100%" alt="Atlas multi-channel flow: Webchat, Messenger and Zalo OA pass verified channel adapters into ReceiveInboundMessage, PostgreSQL and the outbox relay to the unified inbox; DeliveryWorker sends replies back through each provider API.">
+</picture>
+
+> Light: [docs/diagrams/multichannel-flow.html](docs/diagrams/multichannel-flow.html) · Dark: [docs/diagrams/multichannel-flow-dark.html](docs/diagrams/multichannel-flow-dark.html)
+
 ---
 
 ## Message & Autopilot Send-Gate Pipeline
@@ -113,6 +125,20 @@ Once `send_ai_reply` commits the bot message (idempotent key `ai:<draft_id>`), A
 - **Customer negative reaction** (adjacent customer message within 24 hours with negative signal).
 - **Owner / staff bad-reply label** marked directly in the inbox.
 - **Amount / price conflict** detected against current knowledge or catalog data.
+
+---
+
+## Order Flow & Learning Loop
+
+When a customer wants to buy, the bot checks stock and price, fills a structured order request one missing field at a time, and hands a complete request to staff — it never claims an order is placed. Confirmed orders feed field suggestions (7-day window, ≥ 5 orders, ≥ 60% ratio) that the owner approves into a new versioned `OrderFlow` — [ADR-0035](docs/adr/0035-order-flow-and-order-requests.md), [design 03](docs/design/03-order-flow-and-unified-inbox.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/order-flow-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/order-flow-light.png">
+  <img src="docs/assets/order-flow-light.png" width="100%" alt="Atlas order flow: order intent, stock check, order request filled one field at a time, staff ticket when ready, staff confirmation, then field suggestions approved by the owner into a new OrderFlow release.">
+</picture>
+
+> Light: [docs/diagrams/order-flow.html](docs/diagrams/order-flow.html) · Dark: [docs/diagrams/order-flow-dark.html](docs/diagrams/order-flow-dark.html)
 
 ---
 
