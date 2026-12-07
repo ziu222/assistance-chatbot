@@ -13,7 +13,6 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.modules.agent_runtime.rules import HANDOFF_PHRASES
 from app.modules.agent_runtime.signals import Sensitivity
 from app.modules.conversation_policy.domain.hours import (
     BusinessHours,
@@ -23,6 +22,7 @@ from app.modules.conversation_policy.domain.hours import (
     next_open,
 )
 from app.modules.knowledge.domain.text import fold
+from app.shared.domain.locale_rules import match_handoff_phrase
 
 Handling = Literal["bot", "waiting_human", "human"]
 Situation = Literal["paused", "after_hours", "welcome", "handoff_ack"]
@@ -181,14 +181,14 @@ HandoffSource = Literal["phrase", "topic"]
 
 
 def detect_handoff(
-    cfg: PolicyConfig, customer_texts: list[str]
+    cfg: PolicyConfig, customer_texts: list[str], *, locale: str | None = None
 ) -> tuple[HandoffSource, str] | None:
-    """Tín hiệu XÁC ĐỊNH đòi gặp người (§12.7): cụm từ cố định, rồi chủ đề shop đánh dấu.
+    """Tín hiệu XÁC ĐỊNH đòi gặp người (§12.7): cụm từ cố định theo `LocalePack`, rồi chủ đề shop.
     Trả (nguồn, cụm đã khớp). Tín hiệu hành vi/ngữ nghĩa không nằm ở đây (2.10, chỉ ghi)."""
+    phrase = match_handoff_phrase(customer_texts, locale=locale)
+    if phrase is not None:
+        return "phrase", phrase
     text = " ".join(fold(t) for t in customer_texts)
-    for phrase in HANDOFF_PHRASES:
-        if phrase in text:
-            return "phrase", phrase
     for topic in cfg.handoff_topics:
         if fold(topic) in text:
             return "topic", topic
