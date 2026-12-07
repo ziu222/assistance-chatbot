@@ -73,6 +73,18 @@ Atlas is a **FastAPI modular monolith** backed by **PostgreSQL 17** and **Redis*
 - **Customer PII erasure**: One staff action (`POST /api/v1/customers/{id}/erase-pii`, CSRF-protected) anonymizes the customer, their channel identities and customer links, closes their conversations, redacts message content and handoff summaries, and clears customer fields on order requests in a single tenant-scoped transaction.
 - **Stateless models, durable knowledge**: Business facts, policies, and product catalogs live in versioned PostgreSQL releases rather than model memory, with provider abstraction and automatic failover across Anthropic and OpenAI routes — [ADR-0015](docs/adr/0015-llm-provider-abstraction-and-failover.md), [ADR-0030](docs/adr/0030-stateless-model-durable-knowledge.md).
 
+### Module Boundaries
+
+The AST tests in `backend/tests/unit/test_architecture.py` fail the build if `agent_runtime` imports a send-side module or writes `messages`, if anything but `outbound` writes `messages` with raw SQL, if anything but `outbound/ai_reply.py` writes a bot message, or if a `domain/` layer imports I/O.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/module-boundaries-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/module-boundaries-light.png">
+  <img src="docs/assets/module-boundaries-light.png" width="100%" alt="Atlas module boundaries: integration and inbox write customer and staff messages through conversation; only outbound writes bot and system messages; agent_runtime is fenced to draft-only agent_drafts; domain layers stay free of I/O.">
+</picture>
+
+> Light: [docs/diagrams/module-boundaries.html](docs/diagrams/module-boundaries.html) · Dark: [docs/diagrams/module-boundaries-dark.html](docs/diagrams/module-boundaries-dark.html)
+
 ### Unified Multi-Channel Flow
 
 Every channel is a two-way adapter: inbound webhooks are verified, de-duplicated and normalized into one `NormalizedChannelEvent`, and replies leave through `outbound_deliveries` after the send gate checks each channel's `ChannelCapabilities` — [ADR-0036](docs/adr/0036-unified-multichannel-inbox.md).
@@ -98,6 +110,16 @@ Every channel is a two-way adapter: inbound webhooks are verified, de-duplicated
 </picture>
 
 > Interactive diagram: [docs/diagrams/autopilot-pipeline.html](docs/diagrams/autopilot-pipeline.html) · Spec: [docs/diagrams/autopilot-pipeline.json](docs/diagrams/autopilot-pipeline.json)
+
+### Who Answers an Inbound Turn
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/inbound-turn-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/inbound-turn-light.png">
+  <img src="docs/assets/inbound-turn-light.png" width="100%" alt="Atlas inbound turn decision tree: staff replies when a human is handling or the agent is off, a ticket opens when the customer asks for a person, Shadow mode yields a scored draft, and in Learning mode the bot replies only when the intent is on autopilot and the send gate passes.">
+</picture>
+
+> Light: [docs/diagrams/inbound-turn.html](docs/diagrams/inbound-turn.html) · Dark: [docs/diagrams/inbound-turn-dark.html](docs/diagrams/inbound-turn-dark.html)
 
 ### Ordered 13-Rule Fail-Closed Send Gate (`outbound/domain/gate.py`)
 

@@ -67,6 +67,18 @@ Atlas được xây dựng theo kiến trúc **FastAPI Modular Monolith (Clean A
 - **Học quy trình đặt hàng:** Đơn đã xác nhận ghi lại các trường khách thực sự điền (`filled_fields`); inbox gợi ý thêm/bớt trường bắt buộc khi đủ mẫu, chủ shop duyệt thì phát hành bản `OrderFlow` mới có phiên bản.
 - **Model không lưu trạng thái, tri thức bền vững trong DB:** Giá, tồn kho và chính sách sống trong các bản phát hành PostgreSQL có kiểm soát phiên bản; tự động failover giữa Anthropic và OpenAI — [ADR-0015](docs/adr/0015-llm-provider-abstraction-and-failover.md), [ADR-0030](docs/adr/0030-stateless-model-durable-knowledge.md).
 
+### Ranh giới module
+
+Test AST trong `backend/tests/unit/test_architecture.py` làm hỏng build nếu `agent_runtime` import module phía gửi tin hoặc ghi `messages`, nếu module nào ngoài `outbound` ghi `messages` bằng SQL thô, nếu file nào ngoài `outbound/ai_reply.py` ghi tin bot, hoặc nếu tầng `domain/` import thư viện I/O.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/module-boundaries-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/module-boundaries-light.png">
+  <img src="docs/assets/module-boundaries-light.png" width="100%" alt="Atlas module boundaries: integration and inbox write customer and staff messages through conversation; only outbound writes bot and system messages; agent_runtime is fenced to draft-only agent_drafts; domain layers stay free of I/O.">
+</picture>
+
+> Light: [docs/diagrams/module-boundaries.html](docs/diagrams/module-boundaries.html) · Dark: [docs/diagrams/module-boundaries-dark.html](docs/diagrams/module-boundaries-dark.html)
+
 ### Luồng đa kênh hợp nhất
 
 Mỗi kênh là một adapter hai chiều: webhook vào được xác minh chữ ký, chống trùng và chuẩn hóa thành `NormalizedChannelEvent`; tin trả lời đi ra qua `outbound_deliveries` sau khi send gate kiểm `ChannelCapabilities` của từng kênh — [ADR-0036](docs/adr/0036-unified-multichannel-inbox.md).
@@ -92,6 +104,17 @@ Mỗi kênh là một adapter hai chiều: webhook vào được xác minh chữ
 </picture>
 
 > Sơ đồ tương tác: [docs/diagrams/autopilot-pipeline.html](docs/diagrams/autopilot-pipeline.html)
+
+
+### Ai trả lời một lượt tin nhắn vào
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/inbound-turn-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/inbound-turn-light.png">
+  <img src="docs/assets/inbound-turn-light.png" width="100%" alt="Atlas inbound turn decision tree: staff replies when a human is handling or the agent is off, a ticket opens when the customer asks for a person, Shadow mode yields a scored draft, and in Learning mode the bot replies only when the intent is on autopilot and the send gate passes.">
+</picture>
+
+> Light: [docs/diagrams/inbound-turn.html](docs/diagrams/inbound-turn.html) · Dark: [docs/diagrams/inbound-turn-dark.html](docs/diagrams/inbound-turn-dark.html)
 
 ---
 
