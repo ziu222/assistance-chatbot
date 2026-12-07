@@ -118,10 +118,10 @@ Once `send_ai_reply` commits the bot message (idempotent key `ai:<draft_id>`), A
 
 | Directory | Contents |
 |---|---|
-| `backend/` | FastAPI modular monolith (Clean Architecture), Alembic migrations, background workers, unit & integration tests against real PostgreSQL (`884+` tests), LLM eval harness |
-| `widget/` | `loader.js` (`< 2 kB` gzip, `window.AtlasChat` API) + isolated React chat widget running inside the customer iframe (`/w/{key}`) or standalone page (`/c/{key}`) |
+| `backend/` | FastAPI modular monolith (Clean Architecture), Alembic migrations, background workers, unit & integration tests against real PostgreSQL (`909` tests), LLM eval harness |
+| `widget/` | `loader.js` (`≈ 2.1 kB` gzip, `4 kB` release budget, `window.AtlasChat` API) + isolated React chat widget running inside the customer iframe (`/w/{key}`) or standalone page (`/c/{key}`) |
 | `frontend/` | Admin inbox (React, TypeScript, TanStack Query, Feature-Sliced Design) + `vercel.json` |
-| `e2e/` | Playwright end-to-end suite covering widget ↔ inbox flows |
+| `e2e/` | Playwright end-to-end suite: widget ↔ inbox chat, standalone `/c/{key}` page, close/reopen conversations, customer links, SSE reconnect, XSS rendering, PII erasure, handoff, knowledge |
 | `deploy/` | Infrastructure layer isolated from app code: `local/` (Compose + Observability), `free-stack/` ($0 Live Demo), `observability/` (Prometheus + Grafana), `aws/` (modular Terraform ECS/RDS/ElastiCache/OIDC) |
 | `scripts/release/` | SemVer tag validation & deterministic release packager (`SHA256SUMS.txt` + loader size budget gate) |
 | `docs/` | Design specs (`design/`), ADRs (`adr/`), embed recipes (`embed/`), eval reports (`evals/`), and operations runbooks (`ops/`, `runbooks/`) |
@@ -137,7 +137,7 @@ Start at the **[Documentation Hub](docs/README.md)** or jump directly to a layer
 | **Design Specs** | [docs/design/README.md](docs/design/README.md) | 6 step-by-step specs (`01` Webchat → `02` Agent → `03` Orders & Multi-Channel → `04` Shadow → `05` Learning → `06` Autopilot) |
 | **Key ADRs** | [docs/adr/README.md](docs/adr/README.md) | 22 immutable ADRs (`ADR-0008` – `ADR-0039`) grouped into 5 architectural domains |
 | **Modular Guides** | [docs/guides/README.md](docs/guides/README.md) | [01 Pipeline](docs/guides/01-test-pipeline.md) · [02 Local Dev](docs/guides/02-local-development.md) · [03 Channels](docs/guides/03-channel-integrations.md) · [04 Evals](docs/guides/04-running-evals.md) · [05 Deploy & Release](docs/guides/05-deployment-and-release.md) |
-| **Evals & Datasets** | [docs/evals/README.md](docs/evals/README.md) | **515** `sim_shop` tasks (**20** categories, **12** shops across Beauty/Fashion/Home/Tech, **8** personas), **32** Judge golden pairs, **13** eval reports, Wilson 95% CI & McNemar test |
+| **Evals & Datasets** | [docs/evals/README.md](docs/evals/README.md) | **545** `sim_shop` tasks (**23** categories, **12** shops across Beauty/Fashion/Home/Tech, **8** personas), **32** Judge golden pairs, **13** eval reports, Wilson 95% CI & McNemar test |
 | **Embed Recipes** | [docs/embed/README.md](docs/embed/README.md) | WordPress, Haravan, Sapo, Shopify, Wix, Webflow, HTML/SPA |
 | **Ops & Deployment** | [docs/ops/runbook.md](docs/ops/runbook.md) · [deploy/README.md](deploy/README.md) | [Zero-Cost Live Demo ($0/mo)](deploy/free-stack/README.md) · [AWS Terraform Blueprint](deploy/aws/README.md) · [Outbox Runbook](docs/runbooks/outbox.md) · [Security Policy](SECURITY.md) · [Changelog](CHANGELOG.md) |
 
@@ -205,7 +205,7 @@ cd backend; uv run ruff check .; uv run pytest
 ```
 
 ```powershell
-# End-to-end Playwright tests (widget ↔ inbox)
+# End-to-end Playwright tests (widget, standalone chat, inbox lifecycle, PII erasure)
 cd e2e; npm ci; npx playwright test
 ```
 
