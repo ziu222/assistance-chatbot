@@ -10,22 +10,18 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.modules.knowledge.domain.catalog_csv import parse_url
-from app.modules.knowledge.domain.text import fold
+from app.shared.domain.locale_pack import (
+    DEFAULT_LOCALE,
+    load_locale_packs,
+    matches_order_claim,
+    resolve_locale_pack,
+)
 
 Field_ = Literal[
     "product", "variant", "quantity", "name", "phone", "address", "delivery_time", "note"
 ]
 FIELDS: tuple[str, ...] = Field_.__args__  # thứ tự cố định: bot hỏi theo thứ tự này
-LABELS = {
-    "product": "sản phẩm",
-    "variant": "size/màu",
-    "quantity": "số lượng",
-    "name": "tên người nhận",
-    "phone": "số điện thoại",
-    "address": "địa chỉ nhận hàng",
-    "delivery_time": "thời gian nhận hàng",
-    "note": "ghi chú",
-}
+LABELS: dict[str, str] = dict(resolve_locale_pack(DEFAULT_LOCALE).pack.order_fields)
 Destination = Literal["staff_confirms", "product_link", "marketplace_link", "website_checkout"]
 
 
@@ -104,40 +100,74 @@ def missing_fields(required: list[str], items: list[dict], customer: dict) -> li
     return [f for f in FIELDS if f in required and not have[f]]
 
 
-# Số di động Việt Nam: 0 hoặc +84 rồi 9 chữ số, cho phép dấu cách/chấm/gạch giữa các nhóm.
-_PHONE = re.compile(r"(?<![\w.])(?:\+84|84|0)(?:[\s.-]?\d){9}(?![\w])")
+# Số di động Việt Nam (0 / +84 + 9 chữ số) hoặc số quốc tế E.164 có dấu '+' (8..15 chữ số).
+_VN_PHONE = re.compile(r"(?<![a-zA-Z0-9.+])(?:\+84|84|0)(?:[\s.-]?\d){9}(?![a-zA-Z0-9])")
+_E164_PHONE = re.compile(r"(?<![a-zA-Z0-9.])\+[1-9](?:[\s.()-]{0,2}\d){7,14}(?![a-zA-Z0-9])")
 
 
-def extract_phone(texts: list[str]) -> str | None:
-    """Số điện thoại cuối cùng khách gõ, chuẩn hóa về 0xxxxxxxxx. Code tách, không nhờ model."""
-    found = [m.group(0) for t in texts for m in _PHONE.finditer(t)]
-    if not found:
+def _normalize_matched_phone(raw: str) -> str | None:
+    has_plus = raw.lstrip().startswith("+")
+    digits = re.sub(r"\D", "", raw)
+    if digits.startswith("84") and len(digits) == 11:
+        return "0" + digits[2:]
+    if not has_plus and digits.startswith("0") and len(digits) == 10:
+        return digits
+    if has_plus and 8 <= len(digits) <= 15:
+        return "+" + digits
+    return None
+
+
+def extract_phone(texts: list[str], *, allow_international: bool = True) -> str | None:
+    """SĐT cuối cùng khách gõ: nội địa VN về `0xxxxxxxxx`, quốc tế về chuẩn E.164 `+...`."""
+    candidates: list[tuple[int, int, str]] = []
+    for idx, t in enumerate(texts):
+        for m in _VN_PHONE.finditer(t):
+            norm = _normalize_matched_phone(m.group(0))
+            if norm:
+                candidates.append((idx, m.start(), norm))
+        if allow_international:
+            for m in _E164_PHONE.finditer(t):
+                norm = _normalize_matched_phone(m.group(0))
+                if norm:
+                    candidates.append((idx, m.start(), norm))
+    if not candidates:
         return None
-    digits = re.sub(r"\D", "", found[-1])
-    return "0" + digits[2:] if digits.startswith("84") else digits
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    return candidates[-1][2]
 
 
 def mask_phone(phone: str | None) -> str | None:
     return f"{phone[:4]}…{phone[-3:]}" if phone and len(phone) >= 7 else phone
 
 
-# Đã bỏ dấu. Câu khẳng định đơn đã xong là việc của nhân viên, không phải của bot.
-_CLAIMS = re.compile(
-    r"dat (hang |don )?thanh cong|da (duoc )?xac nhan (don|dat)|don (hang )?.{0,30}da duoc xac nhan"
-    r"|da len don|da chot don|da tao don"
-)
-
-
-def claims_order_placed(reply: str) -> bool:
-    return bool(_CLAIMS.search(fold(reply)))
+def claims_order_placed(reply: str, *, locale: str | None = None) -> bool:
+    """Kiểm nháp có tự nhận 'đã chốt/xác nhận đơn' trên mọi `LocalePack` (ADR-0035, ADR-0040)."""
+    packs = load_locale_packs()
+    checked: set[str] = set()
+    if locale:
+        primary = resolve_locale_pack(locale).pack
+        checked.add(primary.code)
+        if matches_order_claim(reply, primary):
+            return True
+    for code, pack in packs.items():
+        if code not in checked and matches_order_claim(reply, pack):
+            return True
+    return False
 
 
 def render_block(
-    config: OrderFlowConfig, provider: str, items: list[dict], customer: dict, missing: list[str]
+    config: OrderFlowConfig,
+    provider: str,
+    items: list[dict],
+    customer: dict,
+    missing: list[str],
+    *,
+    locale: str = DEFAULT_LOCALE,
 ) -> str:
     """Khối `<order_flow>`: đổi theo hội thoại nên đặt sau khối tri thức (ADR-0028)."""
+    labels = resolve_locale_pack(locale).pack.order_fields
     required, destination, url = plan(config, provider, items)
-    have = [f"{LABELS[f]}: đã có" for f in required if f not in missing]
+    have = [f"{labels[f]}: đã có" for f in required if f not in missing]
     by_link = destination in ("product_link", "marketplace_link")
     lines = [
         "<order_flow>",
@@ -164,7 +194,7 @@ def render_block(
         lines.append("Cách đặt hàng của shop: thu đủ thông tin rồi nhân viên gọi xác nhận.")
     lines.append("Thông tin đã có: " + ("; ".join(have) if have else "chưa có"))
     if missing and missing[0] == "product":
-        rest = [LABELS[f] for f in missing[1:]]
+        rest = [labels[f] for f in missing[1:]]
         lines.append(
             "Phiếu chưa có sản phẩm: tra món khách nhắc tới rồi điền sku; khách chưa nêu món nào "
             "thì hỏi khách muốn đặt món nào."
@@ -177,8 +207,8 @@ def render_block(
         )
     elif missing:
         lines.append(
-            f"Còn thiếu: {', '.join(LABELS[f] for f in missing)}. "
-            f"Chỉ hỏi MỘT mục: {LABELS[missing[0]]}."
+            f"Còn thiếu: {', '.join(labels[f] for f in missing)}. "
+            f"Chỉ hỏi MỘT mục: {labels[missing[0]]}."
         )
     elif destination == "staff_confirms":
         lines.append(f'Đã đủ thông tin. Trả lời đúng câu sau: "{config.confirm_text}"')
