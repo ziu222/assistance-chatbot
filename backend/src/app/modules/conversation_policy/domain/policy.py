@@ -22,7 +22,14 @@ from app.modules.conversation_policy.domain.hours import (
     next_open,
 )
 from app.modules.knowledge.domain.text import fold
+from app.shared.domain.locale_pack import DEFAULT_LOCALE
 from app.shared.domain.locale_rules import match_handoff_phrase
+from app.shared.domain.localized_text import (
+    LocalizedText,
+    iter_localized_values,
+    resolve_localized_text,
+    validate_localized_text,
+)
 
 Handling = Literal["bot", "waiting_human", "human"]
 Situation = Literal["paused", "after_hours", "welcome", "handoff_ack"]
@@ -30,36 +37,56 @@ VARIABLES = frozenset({"shop_name", "next_open"})
 _VAR = re.compile(r"\{([^{}]*)\}")
 
 
+def _validate_policy_text(
+    value: LocalizedText, *, enabled: bool, empty_error: str
+) -> LocalizedText:
+    validated = validate_localized_text(
+        value,
+        max_length=500,
+        allow_none=False,
+        require_non_empty=False,
+        field_name="text",
+    )
+    assert validated is not None
+    values = iter_localized_values(validated)
+    if enabled:
+        if not values or not any(v.strip() for v in values):
+            raise ValueError(empty_error)
+        if isinstance(validated, dict) and any(not v.strip() for v in values):
+            raise ValueError(empty_error)
+    for text in values:
+        unknown = set(_VAR.findall(text)) - VARIABLES
+        if unknown:
+            raise ValueError(f"unknown variables: {', '.join(sorted(unknown))}")
+    return validated
+
+
 class HandoffAckConfig(BaseModel):
     """Tin tự động xác nhận khi hội thoại chuyển sang nhân viên (không cần trường `next`)."""
 
     model_config = ConfigDict(extra="forbid")
     enabled: bool = False
-    text: str = Field(default="", max_length=500)
+    text: LocalizedText = ""
 
     @model_validator(mode="after")
     def _check(self) -> "HandoffAckConfig":
-        if self.enabled and not self.text.strip():
-            raise ValueError("enabled handoff_ack needs a text")
-        unknown = set(_VAR.findall(self.text)) - VARIABLES
-        if unknown:
-            raise ValueError(f"unknown variables: {', '.join(sorted(unknown))}")
+        self.text = _validate_policy_text(
+            self.text, enabled=self.enabled, empty_error="enabled handoff_ack needs a text"
+        )
         return self
 
 
 class SituationConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool = False
-    text: str = Field(default="", max_length=500)
+    text: LocalizedText = ""
     next: Literal["bot", "waiting_human"] = "bot"  # sau tin này: bot tư vấn hay chờ người
 
     @model_validator(mode="after")
     def _check(self) -> "SituationConfig":
-        if self.enabled and not self.text.strip():
-            raise ValueError("enabled situation needs a text")
-        unknown = set(_VAR.findall(self.text)) - VARIABLES
-        if unknown:
-            raise ValueError(f"unknown variables: {', '.join(sorted(unknown))}")
+        self.text = _validate_policy_text(
+            self.text, enabled=self.enabled, empty_error="enabled situation needs a text"
+        )
         return self
 
 
@@ -127,7 +154,15 @@ def render(text: str, *, shop_name: str, hours: BusinessHours | None, now: datet
     return text.replace("{shop_name}", shop_name).replace("{next_open}", nxt)
 
 
-def decide(cfg: PolicyConfig, state: PolicyState, now: datetime, *, shop_name: str) -> Decision:
+def decide(
+    cfg: PolicyConfig,
+    state: PolicyState,
+    now: datetime,
+    *,
+    shop_name: str,
+    locale: str | None = None,
+    default_locale: str = DEFAULT_LOCALE,
+) -> Decision:
     """Tối đa MỘT tin tự động mỗi lượt: tình huống ưu tiên cao nhất đang áp dụng thắng."""
     if state.handling != "bot":
         return Decision(None, None, None, False)
@@ -139,17 +174,29 @@ def decide(cfg: PolicyConfig, state: PolicyState, now: datetime, *, shop_name: s
         # Tình huống áp dụng nhưng shop tắt: không chào, bot tư vấn như thường. Không rơi xuống
         # tình huống thấp hơn (ngoài giờ mà tắt câu ngoài giờ thì cũng không gửi câu chào).
         return Decision(None, None, None, True)
-    text = render(conf.text, shop_name=shop_name, hours=cfg.hours, now=now)
+    resolved = resolve_localized_text(conf.text, locale=locale, default_locale=default_locale) or ""
+    text = render(resolved, shop_name=shop_name, hours=cfg.hours, now=now)
     if conf.next == "waiting_human":
         return Decision(situation, text, "waiting_human", False)
     return Decision(situation, text, None, True)
 
 
-def render_handoff_ack(cfg: PolicyConfig, now: datetime, *, shop_name: str) -> str | None:
+def render_handoff_ack(
+    cfg: PolicyConfig,
+    now: datetime,
+    *,
+    shop_name: str,
+    locale: str | None = None,
+    default_locale: str = DEFAULT_LOCALE,
+) -> str | None:
     """Câu xác nhận chuyển nhân viên đã thay biến; None nếu shop chưa bật."""
     if not cfg.handoff_ack.enabled:
         return None
-    return render(cfg.handoff_ack.text, shop_name=shop_name, hours=cfg.hours, now=now)
+    resolved = (
+        resolve_localized_text(cfg.handoff_ack.text, locale=locale, default_locale=default_locale)
+        or ""
+    )
+    return render(resolved, shop_name=shop_name, hours=cfg.hours, now=now)
 
 
 def suggested_config() -> PolicyConfig:

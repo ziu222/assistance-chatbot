@@ -7,7 +7,7 @@ xác nhận đơn: câu "đã đặt thành công" bị bắt ở bước kiểm
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from app.modules.knowledge.domain.catalog_csv import parse_url
 from app.shared.domain.locale_pack import (
@@ -15,6 +15,11 @@ from app.shared.domain.locale_pack import (
     load_locale_packs,
     matches_order_claim,
     resolve_locale_pack,
+)
+from app.shared.domain.localized_text import (
+    LocalizedText,
+    resolve_localized_text,
+    validate_localized_text,
 )
 
 Field_ = Literal[
@@ -36,15 +41,32 @@ class OrderFlowConfig(BaseModel):
     enabled: bool = True
     required_fields: list[Field_] = ["product", "variant", "quantity", "name", "phone", "address"]
     payment_methods: list[Literal["cod", "bank_transfer"]] = ["cod"]
-    payment_text: str | None = Field(default=None, max_length=1000)  # chủ shop viết, nguyên văn
+    payment_text: LocalizedText | None = None  # chủ shop viết, nguyên văn (str hoặc map đa ngữ)
     destination: Destination = "staff_confirms"
-    confirm_text: str = Field(
-        default="Dạ em ghi nhận đơn của anh/chị, nhân viên sẽ liên hệ xác nhận ạ.",
-        min_length=1,
-        max_length=500,
-    )
+    confirm_text: LocalizedText = "Dạ em ghi nhận đơn của anh/chị, nhân viên sẽ liên hệ xác nhận ạ."
     by_channel: dict[str, ChannelOverride] = {}
     checkout_url: str | None = None  # trang thanh toán của website (destination website_checkout)
+
+    @field_validator("payment_text")
+    @classmethod
+    def _validate_payment_text(cls, v: LocalizedText | None) -> LocalizedText | None:
+        return validate_localized_text(
+            v, max_length=1000, allow_none=True, require_non_empty=False, field_name="payment_text"
+        )
+
+    @field_validator("confirm_text")
+    @classmethod
+    def _validate_confirm_text(cls, v: LocalizedText) -> LocalizedText:
+        validated = validate_localized_text(
+            v,
+            min_length=1,
+            max_length=500,
+            allow_none=False,
+            require_non_empty=True,
+            field_name="confirm_text",
+        )
+        assert validated is not None
+        return validated
 
     @field_validator("checkout_url")
     @classmethod
@@ -163,6 +185,7 @@ def render_block(
     missing: list[str],
     *,
     locale: str = DEFAULT_LOCALE,
+    default_locale: str = DEFAULT_LOCALE,
 ) -> str:
     """Khối `<order_flow>`: đổi theo hội thoại nên đặt sau khối tri thức (ADR-0028)."""
     labels = resolve_locale_pack(locale).pack.order_fields
@@ -211,12 +234,21 @@ def render_block(
             f"Chỉ hỏi MỘT mục: {labels[missing[0]]}."
         )
     elif destination == "staff_confirms":
-        lines.append(f'Đã đủ thông tin. Trả lời đúng câu sau: "{config.confirm_text}"')
+        confirm = (
+            resolve_localized_text(
+                config.confirm_text, locale=locale, default_locale=default_locale
+            )
+            or ""
+        )
+        lines.append(f'Đã đủ thông tin. Trả lời đúng câu sau: "{confirm}"')
     else:
         lines.append(
             f"Đã đủ thông tin. Gửi khách link sau để tự đặt hàng, chép nguyên văn, không sửa: {url}"
         )
-    if config.payment_text:
-        lines.append(f'Khách hỏi thanh toán thì dùng đúng câu: "{config.payment_text}"')
+    payment = resolve_localized_text(
+        config.payment_text, locale=locale, default_locale=default_locale
+    )
+    if payment:
+        lines.append(f'Khách hỏi thanh toán thì dùng đúng câu: "{payment}"')
     lines.append("</order_flow>")
     return "\n".join(lines)
