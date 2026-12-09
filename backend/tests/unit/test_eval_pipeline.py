@@ -358,6 +358,60 @@ def test_jsonl_roundtrip_and_cli_from_raw_and_etl_only(tmp_path: Path) -> None:
     rc_etl = run_pipeline_eval.main(["--etl-only", "--shops", "fashion_a,tech_d"])
     assert rc_etl == 0
 
+    # Offline 4-pillar domain pipeline benchmark on sim_shop (no DB required)
+    rc_offline = run_pipeline_eval.main(
+        ["--offline-pipeline", "--dataset", "sim_shop", "--limit", "10"]
+    )
+    assert rc_offline == 0
+
+
+def test_bitext_adapter_maps_hf_rows(monkeypatch) -> None:
+    import io
+
+    from pipeline import public_datasets
+
+    sample_payload = json.dumps(
+        {
+            "rows": [
+                {
+                    "row_idx": 0,
+                    "row": {
+                        "instruction": "I want to talk to a human agent",
+                        "category": "CONTACT",
+                        "intent": "contact_human_agent",
+                        "response": "...",
+                    },
+                },
+                {
+                    "row_idx": 1,
+                    "row": {
+                        "instruction": "What are the delivery options?",
+                        "category": "SHIPPING",
+                        "intent": "delivery_options",
+                        "response": "...",
+                    },
+                },
+            ]
+        }
+    ).encode("utf-8")
+
+    class _FakeResp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    monkeypatch.setattr(
+        public_datasets.urllib.request, "urlopen", lambda *_a, **_kw: _FakeResp(sample_payload)
+    )
+    tasks = public_datasets.fetch_bitext_tasks(limit=2)
+    assert len(tasks) == 2
+    assert tasks[0]["id"] == "bitext-0"
+    assert tasks[0]["expected"]["needs_human"] is True
+    assert tasks[1]["expected"]["needs_human"] is False
+    assert "shipping" in tasks[1]["expected"]["intents_any"]
+
 
 def test_render_markdown_report_contains_four_pillars() -> None:
     s = summarize_pipeline(_sample_traces(), etl_audits=_sample_etl_audits(), wall_clock_s=1.5)

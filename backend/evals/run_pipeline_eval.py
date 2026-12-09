@@ -63,6 +63,7 @@ from pipeline.metrics import (  # noqa: E402
     save_traces_jsonl,
     summarize_pipeline,
 )
+from pipeline.public_datasets import fetch_bitext_tasks  # noqa: E402
 from scoring import (  # noqa: E402
     Outcome,
     autopilot_verdict,
@@ -76,11 +77,19 @@ from app.config.settings import get_settings  # noqa: E402
 from app.modules.agent_management.infrastructure.templates import get_template  # noqa: E402
 from app.modules.agent_runtime.infrastructure.run_requests import RunRequest  # noqa: E402
 from app.modules.agent_runtime.llm.factory import build_llm  # noqa: E402
+from app.modules.agent_runtime.llm.port import Usage  # noqa: E402
+from app.modules.agent_runtime.llm.pricing import cost_micro as llm_cost_micro  # noqa: E402
+from app.modules.agent_runtime.rules import apply_rules  # noqa: E402
 from app.modules.agent_runtime.runner import AgentRunner  # noqa: E402
+from app.modules.conversation_policy.domain.policy import (  # noqa: E402
+    PolicyConfig,
+    detect_handoff,
+)
 from app.modules.conversation_policy.stage import PolicyStage  # noqa: E402
 from app.modules.knowledge.domain.catalog_csv import CatalogCsvError, parse_catalog_csv  # noqa: E402
 from app.modules.knowledge.infrastructure.catalog_sync import market_items  # noqa: E402
 from app.modules.outbound.stage import AutopilotStage  # noqa: E402
+from app.shared.domain.locale_detect import detect_conversation_locale  # noqa: E402
 from app.shared.infrastructure.db import create_session_factory  # noqa: E402
 
 
@@ -193,7 +202,7 @@ async def _read_pipeline_trace(
             step_rows = list(
                 await s.execute(
                     text(
-                        "SELECT kind, name, status, duration_ms, detail "
+                        "SELECT kind, name, status, latency_ms, detail "
                         "FROM agent_run_steps WHERE run_id = :r ORDER BY id"
                     ),
                     {"r": run_id},
@@ -495,6 +504,170 @@ def _all_shop_keys() -> list[str]:
     return sorted(p.name for p in (run_eval.SIM / "shops").iterdir() if p.is_dir())
 
 
+def _load_dataset_tasks(args: argparse.Namespace) -> list[dict[str, Any]]:
+    if args.dataset == "bitext":
+        tasks = fetch_bitext_tasks(limit=args.limit or 100, offset=args.offset or 0)
+    else:
+        tasks = json.loads((run_eval.SIM / "tasks.json").read_text(encoding="utf-8"))
+        if args.locale:
+            want = args.locale.strip().lower()
+            tasks = [t for t in tasks if t.get("locale", "vi") == want]
+        tasks = filter_tasks_by_split(tasks, args.split, args.holdout_ratio)
+        if args.categories:
+            wanted = {x.strip() for x in args.categories.split(",") if x.strip()}
+            tasks = [t for t in tasks if t["category"] in wanted]
+        if args.shops:
+            wanted = {x.strip() for x in args.shops.split(",") if x.strip()}
+            tasks = [t for t in tasks if t["shop"] in wanted]
+        tasks = run_eval.sample(tasks, args.per_category)
+        if args.limit:
+            tasks = tasks[: args.limit]
+    return tasks
+
+
+def _execute_offline_pipeline(
+    args: argparse.Namespace,
+) -> tuple[list[PipelineTrace], list[ShopEtlAudit], float, str]:
+    """Run real Atlas domain stages (locale, handoff, rules, cost projection) with 0 DB/LLM."""
+    tasks = _load_dataset_tasks(args)
+    shop_keys = sorted({t["shop"] for t in tasks}) if tasks else _all_shop_keys()
+    etl_audits = [audit_shop_etl(k) for k in shop_keys if (run_eval.SIM / "shops" / k).exists()]
+
+    # Projected token profile per LLM-handled turn (classify + draft with warm prompt cache).
+    proj_provider, proj_model = "anthropic", "claude-haiku-5-5"
+    proj_classify_usage = Usage(input=280, output=45, cache_read=420, cache_write=0)
+    proj_draft_usage = Usage(input=360, output=110, cache_read=1600, cache_write=0)
+    proj_turn_cost = llm_cost_micro(
+        proj_provider, proj_model, proj_classify_usage
+    ) + llm_cost_micro(proj_provider, proj_model, proj_draft_usage)
+
+    cfg = PolicyConfig()
+    traces: list[PipelineTrace] = []
+    started = time.perf_counter()
+
+    for task in tasks:
+        t_in0 = time.perf_counter()
+        texts = [str(m.get("text") or "").strip() for m in task.get("messages", ())]
+        non_empty = [x for x in texts if x]
+        ingest_ms = (time.perf_counter() - t_in0) * 1000.0
+
+        t_pol0 = time.perf_counter()
+        loc_dec = detect_conversation_locale(
+            non_empty,
+            current_locale=None,
+            current_source="default",
+            supported_locales=("vi", "en", "ja"),
+            default_locale="vi",
+        )
+        handoff_match = detect_handoff(cfg, non_empty, locale=loc_dec.locale)
+        policy_ms = (time.perf_counter() - t_pol0) * 1000.0
+
+        steps: list[StepTiming] = []
+        t_ag0 = time.perf_counter()
+        run_status: str | None = "completed"
+        skip_reason: str | None = None
+        handling = "bot"
+        ticket = False
+        draft_text: str | None = None
+        draft_needs_human: bool | None = None
+        grounded: bool | None = None
+        model_calls = 0
+        in_tok = out_tok = cr_tok = 0
+        cost = 0
+        served: tuple[str, ...] = ()
+
+        if not non_empty:
+            run_status = "skipped"
+            skip_reason = "no_customer_message"
+        elif handoff_match is not None:
+            run_status = "skipped"
+            skip_reason = "handling_waiting"
+            handling = "waiting_human"
+            ticket = True
+            steps.append(StepTiming("rule", "policy_handoff", "matched", int(policy_ms)))
+        else:
+            rule_out = apply_rules(non_empty, locale=loc_dec.locale)
+            if rule_out is not None:
+                steps.append(StepTiming("rule", rule_out.kind, "matched", 0))
+                if rule_out.kind == "handoff":
+                    run_status = "handoff_suggested"
+                    draft_needs_human = True
+                else:
+                    draft_text = rule_out.reply
+                    grounded = True
+                    draft_needs_human = False
+            else:
+                steps.append(StepTiming("rule", "router", "no_match", 0))
+                model_calls = 2
+                in_tok = proj_classify_usage.input + proj_draft_usage.input
+                out_tok = proj_classify_usage.output + proj_draft_usage.output
+                cr_tok = proj_classify_usage.cache_read + proj_draft_usage.cache_read
+                cost = proj_turn_cost
+                served = (f"{proj_provider}:{proj_model}", f"{proj_provider}:{proj_model}")
+                draft_needs_human = False
+
+        agent_ms = (time.perf_counter() - t_ag0) * 1000.0
+        total_ms = ingest_ms + policy_ms + agent_ms
+
+        outcome = Outcome(
+            run_status=run_status,
+            skip_reason=skip_reason,
+            intents=[],
+            tools=[],
+            draft_text=draft_text,
+            draft_sources=[],
+            grounded=grounded,
+            draft_needs_human=draft_needs_human,
+            draft_reason="handoff" if (ticket or draft_needs_human) else None,
+            handling=handling,
+            ticket=ticket,
+            situation=None,
+            latency_ms=int(total_ms),
+            cost_micro=cost,
+            served_by=list(served),
+            input_tokens=in_tok,
+            output_tokens=out_tok,
+            cache_read_tokens=cr_tok,
+        )
+        expected = task.get("expected", {})
+        task_score = score(expected, outcome) if expected else None
+
+        traces.append(
+            PipelineTrace(
+                task_id=str(task["id"]),
+                shop=str(task["shop"]),
+                category=str(task["category"]),
+                locale=str(task.get("locale", "vi")),
+                expected_needs_human=bool(expected.get("needs_human", False)),
+                stages=StageTimings(
+                    ingest_ms=round(ingest_ms, 3),
+                    policy_ms=round(policy_ms, 3),
+                    agent_ms=round(agent_ms, 3),
+                    autopilot_ms=0.0,
+                    total_ms=round(total_ms, 3),
+                ),
+                steps=tuple(steps),
+                run_status=run_status,
+                skip_reason=skip_reason,
+                locale_resolved=loc_dec.locale,
+                locale_source=loc_dec.source,
+                handling=handling,
+                ticket=ticket,
+                model_calls=model_calls,
+                input_tokens=in_tok,
+                output_tokens=out_tok,
+                cache_read_tokens=cr_tok,
+                cost_micro=cost,
+                served_by=served,
+                grounded=grounded,
+                scores=dataclasses.asdict(task_score) if task_score is not None else {},
+            )
+        )
+
+    wall_clock_s = time.perf_counter() - started
+    return traces, etl_audits, wall_clock_s, f"offline-pipeline:{args.dataset}"
+
+
 async def _execute_live(
     args: argparse.Namespace,
 ) -> tuple[list[PipelineTrace], list[ShopEtlAudit], float, str]:
@@ -571,6 +744,21 @@ async def _execute_live(
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="4-pillar Atlas pipeline evaluation suite.")
+    ap.add_argument(
+        "--dataset",
+        choices=("sim_shop", "bitext"),
+        default="sim_shop",
+        help="dataset source: local sim_shop (595 tasks) or public HuggingFace bitext",
+    )
+    ap.add_argument(
+        "--limit", type=int, default=None, help="max tasks to load (for bitext/sim_shop)"
+    )
+    ap.add_argument("--offset", type=int, default=0, help="row offset for public datasets")
+    ap.add_argument(
+        "--offline-pipeline",
+        action="store_true",
+        help="run real domain pipeline stages (locale, handoff, rules, cost projection) without DB",
+    )
     ap.add_argument("--fake", action="store_true", help="use offline GenericFake LLM (zero cost)")
     ap.add_argument(
         "--etl-only",
@@ -620,6 +808,8 @@ def main(argv: list[str] | None = None) -> int:
         traces: list[PipelineTrace] = []
         wall_clock_s = None
         mode = "etl-only"
+    elif args.offline_pipeline:
+        traces, etl_audits, wall_clock_s, mode = _execute_offline_pipeline(args)
     elif args.from_raw:
         traces = load_traces_jsonl(Path(args.from_raw))
         wall_clock_s = None
