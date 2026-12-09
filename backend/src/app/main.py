@@ -34,6 +34,7 @@ from app.modules.orders.presentation.http.order_flow import router as order_flow
 from app.modules.orders.presentation.http.order_requests import router as order_requests_api
 from app.modules.outbound.presentation.http.autopilot import router as autopilot_api
 from app.modules.shadow.presentation.http.shadow import router as shadow_api
+from app.modules.workspace.presentation.http.workspace import router as workspace_api
 from app.shared.infrastructure.db import create_engine, create_session_factory
 from app.shared.infrastructure.metrics import OUTBOX_OLDEST_AGE, OUTBOX_UNPUBLISHED
 from app.shared.infrastructure.rate_limit import RateLimiter
@@ -98,6 +99,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(shadow_api)
     app.include_router(learning_drafts_api)
     app.include_router(learning_candidates_api)
+    app.include_router(workspace_api)
     # check_dir=False: CI/backend-only chạy được khi chưa build widget (khi đó /widget/* trả 404).
     app.mount("/widget", WidgetStatic(directory=settings.widget_dist_dir, check_dir=False))
 
