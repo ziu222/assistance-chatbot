@@ -21,6 +21,9 @@ class ConversationModel(Base):
     unread_count: Mapped[int] = mapped_column(server_default="0")
     version: Mapped[int] = mapped_column(server_default="1")
     handling: Mapped[str] = mapped_column(server_default="bot")  # bot|waiting_human|human
+    locale: Mapped[str | None]
+    locale_source: Mapped[str] = mapped_column(server_default="default")
+    locale_updated_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
     closed_at: Mapped[datetime | None]
