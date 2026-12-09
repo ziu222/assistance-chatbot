@@ -20,9 +20,17 @@ from app.modules.outbound.domain.monitoring import (
     demotion_reason,
     is_repeat_question,
 )
+from app.shared.domain.currency import DEFAULT_CURRENCY
 from app.shared.domain.text import extract_amounts
 from app.shared.infrastructure.metrics import AUTOPILOT_DEMOTED
 from app.shared.infrastructure.signals import record_signal
+
+
+async def _tenant_currency(s: AsyncSession, tenant_id: UUID) -> str:
+    val = (
+        await s.execute(text("SELECT currency FROM tenants WHERE id = :t"), {"t": tenant_id})
+    ).scalar_one_or_none()
+    return val or DEFAULT_CURRENCY
 
 
 async def demote_intent(
@@ -197,7 +205,8 @@ async def record_staff_correction_if_applicable(
         return None
 
     intent = (bot_msg.intents or ["other"])[0]
-    detail = classify_staff_correction(bot_msg.content or "", staff_text)
+    currency = await _tenant_currency(s, tenant_id)
+    detail = classify_staff_correction(bot_msg.content or "", staff_text, currency=currency)
     await s.execute(
         text(
             "INSERT INTO ai_reply_followups "
@@ -313,11 +322,12 @@ async def check_bot_reply_amounts(
     content: str,
 ) -> bool:
     """Kiểm số tiền sau gửi đối chiếu catalog và tri thức hiện hành; lệch ⇒ hạ cấp ngay."""
-    found = extract_amounts(content)
+    currency = await _tenant_currency(s, tenant_id)
+    found = extract_amounts(content, currency=currency)
     if not found:
         return False
     rendered = render_knowledge(await active_snapshot(s, tenant_id))
-    known = extract_amounts(rendered.text)
+    known = extract_amounts(rendered.text, currency=currency)
     prices = await s.execute(
         text("SELECT DISTINCT price_vnd FROM catalog_items WHERE tenant_id = :t"),
         {"t": tenant_id},

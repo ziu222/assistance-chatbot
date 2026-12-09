@@ -108,14 +108,16 @@ def get_currency_spec(code: str | None = None) -> CurrencySpec:
 def format_minor_amount(amount_minor: int, currency: str = DEFAULT_CURRENCY) -> str:
     """Định dạng số nguyên đơn vị nhỏ nhất để hiển thị (vd `2550, 'USD'` -> `'$25.50'`)."""
     spec = get_currency_spec(currency)
+    sign = "-" if amount_minor < 0 else ""
+    abs_minor = abs(amount_minor)
     if spec.decimals == 0:
         if spec.code == "VND":
-            return f"{amount_minor:,}".replace(",", ".") + "₫"
-        return f"{spec.symbol}{amount_minor:,}"
+            return f"{sign}{abs_minor:,}".replace(",", ".") + "₫"
+        return f"{sign}{spec.symbol}{abs_minor:,}"
     scale = 10**spec.decimals
-    major = Decimal(amount_minor) / Decimal(scale)
+    major = Decimal(abs_minor) / Decimal(scale)
     formatted = f"{major:,.{spec.decimals}f}"
-    return f"{spec.symbol}{formatted}"
+    return f"{sign}{spec.symbol}{formatted}"
 
 
 def _extract_vnd(text: str) -> set[int]:

@@ -149,8 +149,27 @@ def _applies(cfg: PolicyConfig, state: PolicyState, now: datetime) -> Situation 
     return None
 
 
-def render(text: str, *, shop_name: str, hours: BusinessHours | None, now: datetime) -> str:
-    nxt = format_next_open(hours, next_open(hours, now), now) if hours else "khi shop mở cửa lại"
+_REOPEN_FALLBACK: dict[str, str] = {
+    "vi": "khi shop mở cửa lại",
+    "en": "when the shop reopens",
+    "ja": "営業再開後",
+}
+
+
+def render(
+    text: str,
+    *,
+    shop_name: str,
+    hours: BusinessHours | None,
+    now: datetime,
+    locale: str | None = None,
+) -> str:
+    if hours:
+        nxt = format_next_open(hours, next_open(hours, now), now)
+    else:
+        nxt = _REOPEN_FALLBACK.get(
+            (locale or DEFAULT_LOCALE).split("-")[0].lower(), _REOPEN_FALLBACK["vi"]
+        )
     return text.replace("{shop_name}", shop_name).replace("{next_open}", nxt)
 
 
@@ -175,7 +194,9 @@ def decide(
         # tình huống thấp hơn (ngoài giờ mà tắt câu ngoài giờ thì cũng không gửi câu chào).
         return Decision(None, None, None, True)
     resolved = resolve_localized_text(conf.text, locale=locale, default_locale=default_locale) or ""
-    text = render(resolved, shop_name=shop_name, hours=cfg.hours, now=now)
+    text = render(
+        resolved, shop_name=shop_name, hours=cfg.hours, now=now, locale=locale or default_locale
+    )
     if conf.next == "waiting_human":
         return Decision(situation, text, "waiting_human", False)
     return Decision(situation, text, None, True)
@@ -196,7 +217,9 @@ def render_handoff_ack(
         resolve_localized_text(cfg.handoff_ack.text, locale=locale, default_locale=default_locale)
         or ""
     )
-    return render(resolved, shop_name=shop_name, hours=cfg.hours, now=now)
+    return render(
+        resolved, shop_name=shop_name, hours=cfg.hours, now=now, locale=locale or default_locale
+    )
 
 
 def suggested_config() -> PolicyConfig:
