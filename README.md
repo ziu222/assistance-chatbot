@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/header.webp" width="100%" alt="Atlas: Learn. Support. Grow. A titan holds up a glass globe with a chat typing indicator on a sky-blue background.">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/header.webp" width="100%" alt="Atlas: Learn. Support. Grow. A titan holds up a glass globe with a chat typing indicator on a sky-blue background.">
 </p>
 
 <h1 align="center">Atlas</h1>
@@ -37,9 +37,9 @@ Atlas never turns an LLM loose on customers on day one. Every tenant progresses 
 | **Autopilot** | Bot auto-replies **only** on proven intents | Every candidate reply passes a single code-enforced 13-rule fail-closed send gate | Post-send monitoring (staff corrections, 24h adjacent customer reactions, owner labels, amount conflicts) auto-demotes failing intents back to Learning |
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/trust-ladder-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/trust-ladder-light.png">
-  <img src="docs/assets/trust-ladder-light.png" width="100%" alt="Atlas Trust Ladder and Per-Intent Autopilot Lifecycle diagram showing progression from Manual through Shadow, Learning, Readiness Gate, and Autopilot, plus Eval Gate, Auto-Demoted fallback, and Kill Switch.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/trust-ladder-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/trust-ladder-light.png">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/trust-ladder-light.png" width="100%" alt="Atlas Trust Ladder and Per-Intent Autopilot Lifecycle diagram showing progression from Manual through Shadow, Learning, Readiness Gate, and Autopilot, plus Eval Gate, Auto-Demoted fallback, and Kill Switch.">
 </picture>
 
 > Interactive diagram: [docs/diagrams/trust-ladder.html](docs/diagrams/trust-ladder.html) · Spec: [docs/diagrams/trust-ladder.json](docs/diagrams/trust-ladder.json)
@@ -57,9 +57,9 @@ Atlas never turns an LLM loose on customers on day one. Every tenant progresses 
 Atlas is a **FastAPI modular monolith** backed by **PostgreSQL 17** and **Redis**, with clean Clean-Architecture module boundaries enforced automatically by AST unit tests (`backend/tests/unit/test_architecture.py`).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/atlas-architecture-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/atlas-architecture-light.png">
-  <img src="docs/assets/atlas-architecture-light.png" width="100%" alt="Atlas System Architecture diagram showing Customer Widget, Admin Inbox, FastAPI API + SSE, Redis Pub/Sub, Outbox Relay, PostgreSQL 17, Agent Worker, Shadow & Learning workers, and LLM Failover.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/atlas-architecture-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/atlas-architecture-light.png">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/atlas-architecture-light.png" width="100%" alt="Atlas System Architecture diagram showing Customer Widget, Admin Inbox, FastAPI API + SSE, Redis Pub/Sub, Outbox Relay, PostgreSQL 17, Agent Worker, Shadow & Learning workers, and LLM Failover.">
 </picture>
 
 > Interactive diagram: [docs/diagrams/atlas-architecture.html](docs/diagrams/atlas-architecture.html) · Spec: [docs/diagrams/atlas-architecture.json](docs/diagrams/atlas-architecture.json)
@@ -78,9 +78,9 @@ Atlas is a **FastAPI modular monolith** backed by **PostgreSQL 17** and **Redis*
 The AST tests in `backend/tests/unit/test_architecture.py` fail the build if `agent_runtime` imports a send-side module or writes `messages`, if anything but `outbound` writes `messages` with raw SQL, if anything but `outbound/ai_reply.py` writes a bot message, or if a `domain/` layer imports I/O.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/module-boundaries-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/module-boundaries-light.png">
-  <img src="docs/assets/module-boundaries-light.png" width="100%" alt="Atlas module boundaries: integration and inbox write customer and staff messages through conversation; only outbound writes bot and system messages; agent_runtime is fenced to draft-only agent_drafts; domain layers stay free of I/O.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/module-boundaries-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/module-boundaries-light.png">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/module-boundaries-light.png" width="100%" alt="Atlas module boundaries: integration and inbox write customer and staff messages through conversation; only outbound writes bot and system messages; agent_runtime is fenced to draft-only agent_drafts; domain layers stay free of I/O.">
 </picture>
 
 > Light: [docs/diagrams/module-boundaries.html](docs/diagrams/module-boundaries.html) · Dark: [docs/diagrams/module-boundaries-dark.html](docs/diagrams/module-boundaries-dark.html)
@@ -90,9 +90,9 @@ The AST tests in `backend/tests/unit/test_architecture.py` fail the build if `ag
 Every channel is a two-way adapter: inbound webhooks are verified, de-duplicated and normalized into one `NormalizedChannelEvent`, and replies leave through `outbound_deliveries` after the send gate checks each channel's `ChannelCapabilities` — [ADR-0036](docs/adr/0036-unified-multichannel-inbox.md).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/multichannel-flow-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/multichannel-flow-light.png">
-  <img src="docs/assets/multichannel-flow-light.png" width="100%" alt="Atlas multi-channel flow: Webchat, Messenger and Zalo OA pass verified channel adapters into ReceiveInboundMessage, PostgreSQL and the outbox relay to the unified inbox; DeliveryWorker sends replies back through each provider API.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/multichannel-flow-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/multichannel-flow-light.png">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/multichannel-flow-light.png" width="100%" alt="Atlas multi-channel flow: Webchat, Messenger and Zalo OA pass verified channel adapters into ReceiveInboundMessage, PostgreSQL and the outbox relay to the unified inbox; DeliveryWorker sends replies back through each provider API.">
 </picture>
 
 > Light: [docs/diagrams/multichannel-flow.html](docs/diagrams/multichannel-flow.html) · Dark: [docs/diagrams/multichannel-flow-dark.html](docs/diagrams/multichannel-flow-dark.html)
@@ -104,9 +104,9 @@ Every channel is a two-way adapter: inbound webhooks are verified, de-duplicated
 `AgentRunner` is strictly **draft-only**: it classifies intent, retrieves grounded knowledge/catalog entries, and persists a draft. It is architecturally forbidden from importing `outbound` or writing to `messages`. Only `AutopilotStage` can promote a draft to a sent bot reply — and only after all **13 fail-closed gate rules** pass.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/autopilot-pipeline-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/autopilot-pipeline-light.png">
-  <img src="docs/assets/autopilot-pipeline-light.png" width="100%" alt="Message and Autopilot Send-Gate Pipeline diagram showing Inbound Turn, PolicyStage, AgentRunner, 13-rule Send Gate, send_ai_reply with FOR UPDATE lock, Post-Send Check, Learning Inbox fallback, Staff Sends, and Auto-Demote.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/autopilot-pipeline-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/autopilot-pipeline-light.png">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/autopilot-pipeline-light.png" width="100%" alt="Message and Autopilot Send-Gate Pipeline diagram showing Inbound Turn, PolicyStage, AgentRunner, 13-rule Send Gate, send_ai_reply with FOR UPDATE lock, Post-Send Check, Learning Inbox fallback, Staff Sends, and Auto-Demote.">
 </picture>
 
 > Interactive diagram: [docs/diagrams/autopilot-pipeline.html](docs/diagrams/autopilot-pipeline.html) · Spec: [docs/diagrams/autopilot-pipeline.json](docs/diagrams/autopilot-pipeline.json)
@@ -114,9 +114,9 @@ Every channel is a two-way adapter: inbound webhooks are verified, de-duplicated
 ### Who Answers an Inbound Turn
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/inbound-turn-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/inbound-turn-light.png">
-  <img src="docs/assets/inbound-turn-light.png" width="100%" alt="Atlas inbound turn decision tree: staff replies when a human is handling or the agent is off, a ticket opens when the customer asks for a person, Shadow mode yields a scored draft, and in Learning mode the bot replies only when the intent is on autopilot and the send gate passes.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/inbound-turn-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/inbound-turn-light.png">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/inbound-turn-light.png" width="100%" alt="Atlas inbound turn decision tree: staff replies when a human is handling or the agent is off, a ticket opens when the customer asks for a person, Shadow mode yields a scored draft, and in Learning mode the bot replies only when the intent is on autopilot and the send gate passes.">
 </picture>
 
 > Light: [docs/diagrams/inbound-turn.html](docs/diagrams/inbound-turn.html) · Dark: [docs/diagrams/inbound-turn-dark.html](docs/diagrams/inbound-turn-dark.html)
@@ -155,9 +155,9 @@ Once `send_ai_reply` commits the bot message (idempotent key `ai:<draft_id>`), A
 When a customer wants to buy, the bot checks stock and price, fills a structured order request one missing field at a time, and hands a complete request to staff — it never claims an order is placed. Confirmed orders feed field suggestions (7-day window, ≥ 5 orders, ≥ 60% ratio) that the owner approves into a new versioned `OrderFlow` — [ADR-0035](docs/adr/0035-order-flow-and-order-requests.md), [design 03](docs/design/03-order-flow-and-unified-inbox.md).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/order-flow-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/order-flow-light.png">
-  <img src="docs/assets/order-flow-light.png" width="100%" alt="Atlas order flow: order intent, stock check, order request filled one field at a time, staff ticket when ready, staff confirmation, then field suggestions approved by the owner into a new OrderFlow release.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/order-flow-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/order-flow-light.png">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/order-flow-light.png" width="100%" alt="Atlas order flow: order intent, stock check, order request filled one field at a time, staff ticket when ready, staff confirmation, then field suggestions approved by the owner into a new OrderFlow release.">
 </picture>
 
 > Light: [docs/diagrams/order-flow.html](docs/diagrams/order-flow.html) · Dark: [docs/diagrams/order-flow-dark.html](docs/diagrams/order-flow-dark.html)
