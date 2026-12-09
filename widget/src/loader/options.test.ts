@@ -52,6 +52,8 @@ describe("widget loader options", () => {
       lang: null,
       position: "right",
     });
+    expect(parseLoaderOptions({ lang: "auto" }).lang).toBeNull();
+    expect(parseLoaderOptions({ lang: "ja-JP" }).lang).toBe("ja");
     expect(parseLoaderOptions({ height: "80vh" }).height).toBe("80vh");
     expect(parseLoaderOptions({ height: "100%" }).height).toBe("100%");
     // Chặn chèn CSS qua data-height
@@ -109,6 +111,7 @@ describe("widget loader event bus and early queue", () => {
       open: () => calls.push("open"),
       close: () => calls.push("close"),
       toggle: () => calls.push("toggle"),
+      setLocale: (code) => calls.push(`setLocale:${code}`),
       on: (event, fn) => {
         calls.push(`on:${event}`);
         fn();
@@ -118,6 +121,7 @@ describe("widget loader event bus and early queue", () => {
 
     replayQueue(api, [
       ["on", "open", cb],
+      ["setLocale", "ja"],
       ["open"],
       ["toggle"],
       ["close"],
@@ -126,7 +130,7 @@ describe("widget loader event bus and early queue", () => {
       [],
     ]);
 
-    expect(calls).toEqual(["on:open", "open", "toggle", "close"]);
+    expect(calls).toEqual(["on:open", "setLocale:ja", "open", "toggle", "close"]);
     expect(cb).toHaveBeenCalledTimes(1);
   });
 });

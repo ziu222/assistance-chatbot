@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ApiError, api, tokenStore, type WidgetConfig } from "./api";
 import { addPending, initialChat, lastSequence, mergeServer, setPending, type ChatState } from "./chat";
-import { t } from "./i18n";
+import {
+  detectInitialLocale,
+  loadStrings,
+  normalizeWidgetLocale,
+  syncStrings,
+  type WidgetLocale,
+  type WidgetStrings,
+} from "./i18n";
 import { backoff, nextStep, readableTextOn, safeColor, safeHttpUrl } from "./policy";
 import { streamEvents } from "./sse";
 
@@ -20,6 +27,8 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 const notifyParent = (type: "atlas:close" | "atlas:unread") => window.parent.postMessage({ type }, "*");
 
 export function App({ publicKey }: { publicKey: string }) {
+  const [locale, setLocale] = useState<WidgetLocale>(detectInitialLocale);
+  const [t, setStrings] = useState<WidgetStrings>(() => syncStrings(detectInitialLocale()));
   const [chat, setChat] = useState<ChatState>(initialChat);
   const [config, setConfig] = useState<WidgetConfig>({});
   const [phase, setPhase] = useState<"starting" | "ready" | "error">("starting");
@@ -38,10 +47,24 @@ export function App({ publicKey }: { publicKey: string }) {
   const logRef = useRef<HTMLOListElement>(null);
   const stickToBottom = useRef(true);
 
+  const localeRef = useRef<WidgetLocale>(locale);
+  localeRef.current = locale;
+
+  useEffect(() => {
+    let active = true;
+    if (typeof document !== "undefined") document.documentElement.lang = locale;
+    void loadStrings(locale).then((loaded) => {
+      if (active) setStrings(loaded);
+    });
+    return () => {
+      active = false;
+    };
+  }, [locale]);
+
   // Một lần gọi /sessions dùng chung cho mọi nơi gặp 401 cùng lúc.
   const openSession = useCallback((): Promise<string> => {
     refreshing.current ??= api
-      .session(publicKey, tokenRef.current ?? tokenStore.get(publicKey))
+      .session(publicKey, tokenRef.current ?? tokenStore.get(publicKey), localeRef.current)
       .then((s) => {
         tokenRef.current = s.token;
         tokenStore.set(publicKey, s.token);
@@ -145,10 +168,19 @@ export function App({ publicKey }: { publicKey: string }) {
     };
   }, [phase, live, sync]);
 
-  // Loader mở widget -> focus ô nhập. Chỉ nhận lệnh từ trang cha.
+  // Loader mở widget -> focus ô nhập; đổi ngôn ngữ động qua AtlasChat.setLocale.
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
-      if (e.source === window.parent && e.data?.type === "atlas:open") inputRef.current?.focus();
+      if (e.source !== window.parent) return;
+      if (e.data?.type === "atlas:open") {
+        inputRef.current?.focus();
+      } else if (e.data?.type === "atlas:set_locale" && typeof e.data.locale === "string") {
+        const next =
+          e.data.locale === "auto"
+            ? detectInitialLocale("", navigator.language)
+            : normalizeWidgetLocale(e.data.locale);
+        if (next) setLocale(next);
+      }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);

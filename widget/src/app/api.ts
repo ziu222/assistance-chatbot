@@ -16,7 +16,7 @@ export type WidgetConfig = {
   theme?: { color?: unknown };
   privacy_url?: unknown;
 };
-export type Session = { token: string; expires_at: string; config: WidgetConfig };
+export type Session = { token: string; expires_at: string; locale?: string; config: WidgetConfig };
 export type MessagePage = { conversation_id: string | null; messages: ServerMessage[]; has_more: boolean };
 export type SendResult = { message_id: string; sequence: number; conversation_id: string };
 
@@ -41,11 +41,15 @@ async function call<T>(path: string, init: RequestInit & { token?: string } = {}
 }
 
 export const api = {
-  session: (publicKey: string, token: string | null) =>
-    call<Session>("/sessions", {
+  session: (publicKey: string, token: string | null, localeHint?: string) => {
+    const payload: Record<string, string> = { public_key: publicKey };
+    if (token) payload.token = token;
+    if (localeHint) payload.locale_hint = localeHint;
+    return call<Session>("/sessions", {
       method: "POST",
-      body: JSON.stringify(token ? { public_key: publicKey, token } : { public_key: publicKey }),
-    }),
+      body: JSON.stringify(payload),
+    });
+  },
   send: (token: string, cmid: string, text: string) =>
     call<SendResult>("/messages", {
       method: "POST",

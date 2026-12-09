@@ -1,0 +1,26 @@
+import type { WidgetStrings } from "../i18n";
+
+export const ja: WidgetStrings = {
+  title: "オンラインサポート",
+  close: "チャットを閉じる",
+  log: "メッセージ",
+  inputLabel: "メッセージを入力",
+  placeholder: "メッセージを入力…",
+  send: "送信",
+  sending: "送信中…",
+  sent: "送信済み",
+  failed: "送信できませんでした。",
+  retry: "再送信",
+  you: "あなた",
+  staff: "担当者",
+  auto: "自動メッセージ",
+  bot: "自動アシスタント",
+  reconnecting: "再接続中…",
+  rateLimited: (s: number) => `送信が速すぎます。${s}秒後にお試しください。`,
+  sessionError: "チャットを開始できませんでした。ページを再読み込みしてください。",
+  privacy: "プライバシー",
+  defaultGreeting: "こんにちは！ご用件をお聞かせください。",
+  askStaff: "担当者に相談する",
+  askStaffDone: "担当者へ引き継ぎました。まもなく返信いたします。",
+  askStaffFailed: "担当者へ接続できませんでした。後ほどお試しください。",
+};
