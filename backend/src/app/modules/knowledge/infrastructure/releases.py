@@ -44,6 +44,7 @@ async def snapshot_from_tables(s: AsyncSession, tenant_id: UUID) -> KnowledgeSna
             first=e.first,
             second=e.second,
             topics=tuple(e.topics) if e.topics is not None else None,
+            locale=e.locale,
         )
         for e in await list_entries(s, "faq", tenant_id)
         if e.status == "approved"
@@ -54,6 +55,7 @@ async def snapshot_from_tables(s: AsyncSession, tenant_id: UUID) -> KnowledgeSna
             first=e.first,
             second=e.second,
             topics=tuple(e.topics) if e.topics is not None else None,
+            locale=e.locale,
         )
         for e in await list_entries(s, "doc", tenant_id)
         if e.status == "approved"

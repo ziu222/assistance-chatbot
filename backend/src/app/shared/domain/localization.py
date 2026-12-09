@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from app.shared.domain.currency import CURRENCY_SPECS, DEFAULT_CURRENCY
@@ -94,6 +94,25 @@ def validate_tenant_localization(
         autopilot_locales=autopilot,
         currency=currency_code,
     )
+
+
+def missing_autopilot_locale_evals(
+    previous_autopilot: Sequence[str],
+    next_autopilot: Sequence[str],
+    *,
+    default_locale: str,
+    eval_counts_by_locale: Mapping[str, int],
+    min_cases: int = 1,
+) -> tuple[str, ...]:
+    """Trả các locale MỚI bật Autopilot (khác `default_locale`) chưa đủ ca eval hoạt động."""
+    prev_set = set(previous_autopilot)
+    missing: list[str] = []
+    for loc in next_autopilot:
+        if loc in prev_set or loc == default_locale:
+            continue
+        if int(eval_counts_by_locale.get(loc, 0)) < min_cases:
+            missing.append(loc)
+    return tuple(missing)
 
 
 def available_locales_payload() -> dict:

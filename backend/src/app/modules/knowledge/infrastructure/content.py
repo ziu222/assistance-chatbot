@@ -34,6 +34,7 @@ class Entry:
     created_at: datetime
     updated_at: datetime
     topics: list[str] | None = None  # None = hệ thống đoán; mảng = chủ shop đã chọn
+    locale: str = "vi"
 
 
 def _sql(kind: Kind) -> tuple[str, str, str]:
@@ -45,7 +46,7 @@ async def list_entries(s: AsyncSession, kind: Kind, tenant_id: UUID) -> list[Ent
     table, a, b = _sql(kind)
     rows = await s.execute(
         text(
-            f"SELECT id, {a}, {b}, status, created_at, updated_at, topics FROM {table} "
+            f"SELECT id, {a}, {b}, status, created_at, updated_at, topics, locale FROM {table} "
             "WHERE tenant_id = :t ORDER BY created_at"
         ),
         {"t": tenant_id},
@@ -69,17 +70,26 @@ async def create_entry(
     second: str,
     status: str,
     topics: list[str] | None = None,
+    locale: str = "vi",
 ) -> Entry:
     _guard_approved_placeholders(first, second, status)
     table, a, b = _sql(kind)
     row = (
         await s.execute(
             text(
-                f"INSERT INTO {table} (id, tenant_id, {a}, {b}, status, topics) "
-                "VALUES (:id, :t, :x, :y, :st, :tp) "
-                f"RETURNING id, {a}, {b}, status, created_at, updated_at, topics"
+                f"INSERT INTO {table} (id, tenant_id, {a}, {b}, status, topics, locale) "
+                "VALUES (:id, :t, :x, :y, :st, :tp, :loc) "
+                f"RETURNING id, {a}, {b}, status, created_at, updated_at, topics, locale"
             ),
-            {"id": uuid4(), "t": tenant_id, "x": first, "y": second, "st": status, "tp": topics},
+            {
+                "id": uuid4(),
+                "t": tenant_id,
+                "x": first,
+                "y": second,
+                "st": status,
+                "tp": topics,
+                "loc": locale,
+            },
         )
     ).one()
     return Entry(*row)
@@ -96,6 +106,7 @@ async def update_entry(
     status: str | None,
     topics: list[str] | None = None,
     set_topics: bool = False,  # True ⇒ ghi `topics` (kể cả None = quay lại để hệ thống đoán)
+    locale: str | None = None,
 ) -> Entry | None:
     table, a, b = _sql(kind)
     existing = (
@@ -118,9 +129,10 @@ async def update_entry(
                 f"{b} = COALESCE(CAST(:y AS text), {b}), "
                 "status = COALESCE(CAST(:st AS text), status), "
                 "topics = CASE WHEN :set_tp THEN CAST(:tp AS text[]) ELSE topics END, "
+                "locale = COALESCE(CAST(:loc AS text), locale), "
                 "updated_at = now() "
                 "WHERE tenant_id = :t AND id = :id "
-                f"RETURNING id, {a}, {b}, status, created_at, updated_at, topics"
+                f"RETURNING id, {a}, {b}, status, created_at, updated_at, topics, locale"
             ),
             {
                 "x": first,
@@ -130,6 +142,7 @@ async def update_entry(
                 "id": entry_id,
                 "tp": topics,
                 "set_tp": set_topics,
+                "loc": locale,
             },
         )
     ).first()

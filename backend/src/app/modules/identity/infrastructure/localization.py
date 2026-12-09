@@ -71,6 +71,18 @@ async def save_tenant_localization(
     )
 
 
+async def active_eval_case_counts_by_locale(s: AsyncSession, tenant_id: UUID) -> dict[str, int]:
+    """Đếm số ca eval đang hoạt động (`eval_cases.active = true`) theo từng `locale` của tenant."""
+    rows = await s.execute(
+        text(
+            "SELECT locale, count(*) AS n FROM eval_cases "
+            "WHERE tenant_id = :t AND active GROUP BY locale"
+        ),
+        {"t": tenant_id},
+    )
+    return {str(r.locale): int(r.n) for r in rows}
+
+
 async def update_user_ui_locale(s: AsyncSession, user_id: UUID, ui_locale: str) -> None:
     await s.execute(
         text("UPDATE users SET ui_locale = :loc WHERE id = :u"),
