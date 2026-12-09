@@ -8,7 +8,6 @@ import {
   GraduationCap,
   Inbox,
   LifeBuoy,
-  LogOut,
   Menu,
   Moon,
   Radio,
@@ -37,7 +36,7 @@ import { useEventSignals } from "../shared/lib/useEventSignals";
 import { cn, useTheme } from "../shared/ui";
 
 // Màn hình, hội thoại và run đang chọn nằm trên URL để reload/chia sẻ link giữ nguyên chỗ.
-type View =
+export type View =
   | "inbox"
   | "queue"
   | "orders"
@@ -49,7 +48,7 @@ type View =
   | "shadow"
   | "trace";
 
-type NavGroup = "operations" | "ai" | "config";
+type NavGroup = "operations" | "setup" | "advanced";
 
 interface ViewSpec {
   id: View;
@@ -62,16 +61,16 @@ const VIEWS: ViewSpec[] = [
   { id: "inbox", group: "operations", icon: Inbox },
   { id: "queue", group: "operations", icon: LifeBuoy },
   { id: "orders", group: "operations", icon: ShoppingBag },
-  { id: "agent", group: "ai", icon: Bot },
-  { id: "knowledge", group: "ai", icon: BookOpen },
-  { id: "learning", group: "ai", icon: GraduationCap },
-  { id: "shadow", group: "ai", icon: GitCompare },
-  { id: "trace", group: "ai", icon: Activity },
-  { id: "channels", group: "config", icon: Radio, manageOnly: true },
-  { id: "policy", group: "config", icon: SlidersHorizontal },
+  { id: "knowledge", group: "setup", icon: BookOpen },
+  { id: "agent", group: "setup", icon: Bot },
+  { id: "policy", group: "setup", icon: SlidersHorizontal },
+  { id: "channels", group: "setup", icon: Radio, manageOnly: true },
+  { id: "learning", group: "advanced", icon: GraduationCap },
+  { id: "shadow", group: "advanced", icon: GitCompare },
+  { id: "trace", group: "advanced", icon: Activity },
 ];
 
-const GROUPS: NavGroup[] = ["operations", "ai", "config"];
+const GROUPS: NavGroup[] = ["operations", "setup", "advanced"];
 
 const param = (name: string) => new URLSearchParams(location.search).get(name);
 const readView = (): View => VIEWS.find((v) => v.id === param("view"))?.id ?? "inbox";
@@ -148,9 +147,16 @@ function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
 
   const groupLabel: Record<NavGroup, string> = {
     operations: t.topbar.groupOperations,
-    ai: t.topbar.groupAi,
-    config: t.topbar.groupConfig,
+    setup: t.topbar.groupSetup,
+    advanced: t.topbar.groupAdvanced,
   };
+
+  const roleLabel =
+    me.role === "owner"
+      ? t.topbar.roleOwner
+      : me.role === "admin"
+        ? t.topbar.roleAdmin
+        : t.topbar.roleStaff;
 
   const visibleViews = VIEWS.filter((v) => !v.manageOnly || canManage);
   const initials = (me.user.display_name || "A")
@@ -179,7 +185,7 @@ function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
       >
         <div className="flex h-14 items-center justify-between border-b border-[var(--line)] px-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-sm font-bold text-white shadow-xs">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-sm font-bold text-white">
               A
             </span>
             {!collapsed && (
@@ -194,7 +200,7 @@ function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
           <button
             type="button"
             className="hidden h-7 w-7 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] lg:inline-flex"
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={collapsed ? "Mở rộng thanh điều hướng" : "Thu gọn thanh điều hướng"}
             onClick={() => setCollapsed((c) => !c)}
           >
             {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
@@ -202,14 +208,14 @@ function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
           <button
             type="button"
             className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--surface-hover)] lg:hidden"
-            aria-label="Close navigation"
+            aria-label="Đóng thanh điều hướng"
             onClick={() => setMobileOpen(false)}
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <nav aria-label="Màn hình" className="flex-1 space-y-5 overflow-y-auto px-2.5 py-3">
+        <nav aria-label="Màn hình" className="flex-1 space-y-5 overflow-y-auto px-2.5 py-3.5">
           {GROUPS.map((grp) => {
             const items = visibleViews.filter((v) => v.group === grp);
             if (items.length === 0) return null;
@@ -227,7 +233,7 @@ function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
                     <button
                       key={v.id}
                       type="button"
-                      title={collapsed ? t.nav[v.id] : undefined}
+                      title={t.navDescriptions[v.id]}
                       className={cn(
                         "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors",
                         active
@@ -260,7 +266,7 @@ function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
 
         <div className="border-t border-[var(--line)] p-2.5">
           <div className={cn("flex items-center gap-2.5 rounded-lg p-1.5", collapsed && "justify-center")}>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-muted)] text-xs font-semibold text-[var(--text)]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] text-xs font-semibold text-[var(--accent)]">
               {initials}
             </span>
             {!collapsed && (
@@ -268,19 +274,8 @@ function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
                 <p className="truncate text-xs font-medium text-[var(--text)]">
                   {me.user.display_name}
                 </p>
-                <p className="truncate text-[11px] text-[var(--muted)]">{me.role}</p>
+                <p className="truncate text-[11px] text-[var(--muted)]">{roleLabel}</p>
               </div>
-            )}
-            {!collapsed && (
-              <button
-                type="button"
-                title={t.topbar.logout}
-                aria-label={t.topbar.logout}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--danger)]"
-                onClick={() => logout.mutate()}
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
             )}
           </div>
         </div>
@@ -288,20 +283,25 @@ function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--panel)] px-4">
-          <div className="flex items-center gap-2.5">
+        <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--panel)] px-4 py-2">
+          <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--surface-hover)] lg:hidden"
-              aria-label="Open navigation"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--surface-hover)] lg:hidden"
+              aria-label="Mở thanh điều hướng"
               onClick={() => setMobileOpen(true)}
             >
               <Menu className="h-5 w-5" />
             </button>
-            <h2 className="text-sm font-semibold text-[var(--text)]">{t.nav[view]}</h2>
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-semibold text-[var(--text)]">{t.nav[view]}</h2>
+              <p className="hidden truncate text-xs text-[var(--muted)] md:block">
+                {t.navDescriptions[view]}
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
             <span
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
@@ -346,7 +346,7 @@ function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
 
             <button
               type="button"
-              className="hidden h-8 items-center rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 text-xs font-medium text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] sm:inline-flex"
+              className="inline-flex h-8 items-center rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 text-xs font-medium text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
               onClick={() => logout.mutate()}
             >
               {t.topbar.logout}
@@ -363,6 +363,7 @@ function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
                 provider={provider}
                 onProviderChange={selectProvider}
                 canManage={canManage}
+                onNavigate={go}
               />
             </div>
           )}
