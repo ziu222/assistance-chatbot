@@ -116,10 +116,16 @@ export function LoginForm() {
               />
             </label>
 
-            <label className="grid gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
-              Mật khẩu
+            <div className="grid gap-1.5">
+              <label
+                htmlFor="login-password"
+                className="text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Mật khẩu
+              </label>
               <div className="relative">
                 <input
+                  id="login-password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   required
@@ -129,14 +135,14 @@ export function LoginForm() {
                 />
                 <button
                   type="button"
-                  aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  aria-label={showPassword ? "Ẩn ký tự" : "Hiện ký tự"}
                   className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-[var(--muted)] hover:text-[var(--text)]"
                   onClick={() => setShowPassword((v) => !v)}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
-            </label>
+            </div>
 
             {(needsTenant || tenant) && (
               <label className="grid gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
