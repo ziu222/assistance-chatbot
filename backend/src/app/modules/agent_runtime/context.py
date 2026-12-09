@@ -108,7 +108,7 @@ async def build_context(
     )
     history = tuple(reversed([_line(r) for r in history_rows]))
 
-    rendered = render_knowledge(await active_snapshot(s, tenant_id))
+    rendered = render_knowledge(await active_snapshot(s, tenant_id), default_locale=default_locale)
     brand_row = (
         await s.execute(
             text(

@@ -249,3 +249,94 @@ def test_conversation_locale_override_and_public_webchat_locale_hint(
     assert r_sess_fallback.status_code == 200
     assert r_sess_fallback.json()["locale"] == "vi"
     assert r_sess_fallback.json()["config"]["greeting"] == "Chào bạn!"
+
+
+def test_autopilot_locale_eval_gate_blocks_unverified_and_allows_verified(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.identity.infrastructure import localization as loc_repo
+    from app.shared.domain.localization import TenantLocalization
+
+    session = _FakeSession(role="owner")
+    eval_counts: dict[str, int] = {"vi": 5}
+
+    async def _get(_s, _tid):
+        return TenantLocalization(
+            default_locale=session.tenant_loc.default_locale,
+            supported_locales=tuple(session.tenant_loc.supported_locales),
+            autopilot_locales=tuple(session.tenant_loc.autopilot_locales),
+            currency=session.tenant_loc.currency,
+        )
+
+    async def _save(_s, _tid, cfg: TenantLocalization):
+        session.tenant_loc = SimpleNamespace(
+            default_locale=cfg.default_locale,
+            supported_locales=list(cfg.supported_locales),
+            autopilot_locales=list(cfg.autopilot_locales),
+            currency=cfg.currency,
+        )
+
+    async def _eval_counts(_s, _tid):
+        return dict(eval_counts)
+
+    monkeypatch.setattr(loc_repo, "lock_tenant_localization", _get)
+    monkeypatch.setattr(loc_repo, "save_tenant_localization", _save)
+    monkeypatch.setattr(loc_repo, "active_eval_case_counts_by_locale", _eval_counts)
+
+    client = _build_test_client(session)
+
+    # Trying to add non-default locale "en" to autopilot_locales without active eval cases -> 422.
+    r_blocked = client.patch(
+        "/api/v1/tenant/localization",
+        headers=CSRF_HEADERS,
+        json={"supported_locales": ["vi", "en"], "autopilot_locales": ["vi", "en"]},
+    )
+    assert r_blocked.status_code == 422
+    assert r_blocked.json()["error"]["code"] == "locale_eval_required"
+
+    # Once active eval cases exist for "en", enabling autopilot succeeds.
+    eval_counts["en"] = 3
+    r_ok = client.patch(
+        "/api/v1/tenant/localization",
+        headers=CSRF_HEADERS,
+        json={"supported_locales": ["vi", "en"], "autopilot_locales": ["vi", "en"]},
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["autopilot_locales"] == ["vi", "en"]
+
+
+def test_knowledge_snapshot_locale_grouping_and_filtering() -> None:
+    from app.modules.knowledge.domain.releases import (
+        KnowledgeSnapshot,
+        SnapshotItem,
+        build_snapshot,
+        filter_snapshot_by_locale,
+        render_knowledge,
+    )
+
+    vi_faq = SnapshotItem(id="f1", first="Giờ mở cửa?", second="8h-22h", locale="vi")
+    en_faq = SnapshotItem(id="f2", first="Opening hours?", second="8am-10pm", locale="en")
+    vi_doc = SnapshotItem(id="d1", first="Chính sách", second="Đổi trả 7 ngày", locale="vi")
+
+    # Single-locale snapshot stays 100% backward compatible (no locale attribute emitted).
+    single = build_snapshot([vi_faq], [vi_doc])
+    rendered_single = render_knowledge(single, default_locale="vi")
+    assert 'locale="' not in rendered_single.block
+    assert "locale" not in vi_faq.as_dict()
+
+    # Multi-locale snapshot groups default_locale first, tags non-default with locale="en",
+    # and round-trips cleanly through as_dict / from_dict.
+    multi = build_snapshot([en_faq, vi_faq], [vi_doc])
+    rehydrated = KnowledgeSnapshot.from_dict(multi.as_dict())
+    assert rehydrated == multi
+    rendered_multi = render_knowledge(multi, default_locale="vi")
+    assert '<faq id="f1">' in rendered_multi.block
+    assert '<faq id="f2" locale="en">' in rendered_multi.block
+    assert rendered_multi.block.index('id="f1"') < rendered_multi.block.index('id="f2"')
+
+    # Pure locale filtering with fallback
+    only_en = filter_snapshot_by_locale(multi, "en", fallback_locale="vi")
+    assert [x.id for x in only_en.faqs] == ["f2"]
+    fallback_ja = filter_snapshot_by_locale(multi, "ja", fallback_locale="vi")
+    assert [x.id for x in fallback_ja.faqs] == ["f1"]
+    assert [x.id for x in fallback_ja.docs] == ["d1"]
