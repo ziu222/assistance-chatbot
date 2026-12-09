@@ -6,6 +6,11 @@ on:
     paths:
       - "scripts/release/**"
       - "widget/**"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+      - "frontend/package.json"
+      - "frontend/package-lock.json"
+      - "CHANGELOG.md"
       - "deploy/local/compose.prod.yaml"
       - ".github/workflows/release*.yml"
       - ".github/actions/assert-clean-tree/**"
@@ -13,6 +18,11 @@ on:
     paths:
       - "scripts/release/**"
       - "widget/**"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+      - "frontend/package.json"
+      - "frontend/package-lock.json"
+      - "CHANGELOG.md"
       - "deploy/local/compose.prod.yaml"
       - ".github/workflows/release*.yml"
       - ".github/actions/assert-clean-tree/**"
@@ -42,11 +52,18 @@ jobs:
         working-directory: widget
         run: npm ci && npm run build
 
+      - name: Verify synchronized workspace versions
+        run: python3 scripts/release/bump_version.py --check
+
       - name: Validate SemVer tag checker
         run: |
           python3 scripts/release/validate_tag.py --tag v0.1.0
           if python3 scripts/release/validate_tag.py --tag not-a-semver; then
             echo "ERROR: invalid tag unexpectedly accepted"
+            exit 1
+          fi
+          if python3 scripts/release/validate_tag.py --tag v0.0.1 --match-manifest; then
+            echo "ERROR: mismatched manifest tag unexpectedly accepted"
             exit 1
           fi
 
