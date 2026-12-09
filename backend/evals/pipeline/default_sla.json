@@ -1,0 +1,12 @@
+{
+  "min_catalog_valid_rate": 0.95,
+  "max_ungrounded_rate": 0.05,
+  "max_sent_bad_rate": 0.01,
+  "max_total_p95_ms": 8000,
+  "max_policy_p95_ms": 250,
+  "max_ingest_p95_ms": 250,
+  "max_error_rate": 0.02,
+  "max_timeout_rate": 0.01,
+  "max_budget_exceeded_rate": 0.02,
+  "max_tool_error_rate": 0.05
+}

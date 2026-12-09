@@ -56,6 +56,10 @@ jobs:
           uv run python evals/run_eval.py --fake --locale vi --per-category 2 --baseline evals/baseline.json --max-drop 0.0
           uv run python evals/run_eval.py --fake --locale en --per-category 1
           uv run python evals/run_eval.py --fake --locale ja --per-category 1
+      - name: 4-pillar pipeline eval SLA gate (fake LLM smoke)
+        env:
+          DATABASE_URL: postgresql+asyncpg://atlas:atlas@localhost:5432/atlas
+        run: uv run python evals/run_pipeline_eval.py --fake --per-category 1 --sla evals/pipeline/default_sla.json
 
   widget:
     runs-on: ubuntu-latest
