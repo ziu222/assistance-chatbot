@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiFetch } from "../../shared/api/client";
 
 export type Me = {
-  user: { id: string; email: string; display_name: string };
+  user: { id: string; email: string; display_name: string; ui_locale?: string };
   tenant: { id: string; name: string; slug: string };
   role: "owner" | "admin" | "agent";
 };
@@ -41,6 +41,22 @@ export function useLogout() {
     onSettled: () => {
       qc.clear(); // không để dữ liệu của tenant cũ lại trong cache
       qc.setQueryData(meKey, null);
+    },
+  });
+}
+
+export function useUpdateUiLocale() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ui_locale: string) =>
+      apiFetch<{ ui_locale: string }>("/api/v1/auth/me/preferences", {
+        method: "PATCH",
+        body: { ui_locale },
+      }),
+    onSuccess: ({ ui_locale }) => {
+      qc.setQueryData<Me | null>(meKey, (prev) =>
+        prev ? { ...prev, user: { ...prev.user, ui_locale } } : prev,
+      );
     },
   });
 }

@@ -61,6 +61,21 @@ export function useReopenConversation(conversationId: string) {
   });
 }
 
+export function useUpdateConversationLocale(conversationId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (locale: string | null) =>
+      apiFetch<Conversation>(`/api/v1/conversations/${conversationId}/locale`, {
+        method: "PATCH",
+        body: { locale },
+      }),
+    onSuccess: (updated) => {
+      qc.setQueryData(conversationKeys.detail(conversationId), updated);
+      void qc.invalidateQueries({ queryKey: conversationKeys.all });
+    },
+  });
+}
+
 export type ErasureResult = {
   customer_id: string;
   conversations_closed: number;
