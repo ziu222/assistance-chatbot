@@ -854,6 +854,39 @@ textarea {
   color: #0068b5;
 }
 
+.locale-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: #374151;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.locale-badge.pinned {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.locale-select {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.locale-select.pinned {
+  border-color: #d97706;
+  background: #fffbeb;
+}
+
 .bubble-meta {
   display: inline-flex;
   flex-wrap: wrap;

@@ -4,8 +4,10 @@ import {
   useConversation,
   useEraseCustomerPii,
   useReopenConversation,
+  useUpdateConversationLocale,
 } from "../../entities/conversation/api";
 import { channelLabel } from "../../entities/conversation/channel";
+import { useAvailableLocales } from "../../entities/localization/api";
 import { useTimeline } from "../../entities/message/api";
 import { useOpenHandoff } from "../../entities/handoff/api";
 import { useReturnToBot } from "../../entities/policy/api";
@@ -13,6 +15,7 @@ import { handlingLabel } from "../../entities/policy/form";
 import { visiblePending, type DeliveryStatus, type PendingReply } from "../../entities/message/timeline";
 import { useMarkRead } from "../../features/mark-conversation-read/useMarkRead";
 import { Composer } from "../../features/send-message/Composer";
+import { UI_LOCALES, useI18n } from "../../shared/i18n";
 import { formatTime } from "../../shared/lib/format";
 import { ConversationOrderBanner } from "./ConversationOrderBanner";
 import { LinkedCustomersBar } from "./LinkedCustomersBar";
@@ -32,12 +35,15 @@ export function ConversationWorkspace({
   canManage?: boolean;
   onSelectConversation?: (id: string) => void;
 }) {
+  const { t } = useI18n();
+  const availableLocales = useAvailableLocales();
   const conversation = useConversation(conversationId);
   const timeline = useTimeline(conversationId);
   const returnToBot = useReturnToBot(conversationId);
   const flag = useOpenHandoff(conversationId);
   const closeConv = useCloseConversation(conversationId);
   const reopenConv = useReopenConversation(conversationId);
+  const updateLocale = useUpdateConversationLocale(conversationId);
   const erasePii = useEraseCustomerPii();
   const [confirmErase, setConfirmErase] = useState(false);
   const [eraseWord, setEraseWord] = useState("");
@@ -72,6 +78,10 @@ export function ConversationWorkspace({
     );
 
   const c = conversation.data;
+  const localeOptions = availableLocales.data?.locales.map((l) => ({
+    code: l.code,
+    label: l.code.toUpperCase(),
+  })) ?? UI_LOCALES;
   return (
     <section className="workspace" aria-label={`Hội thoại với ${c.customer.display_name}`}>
       <header className="ws-head">
@@ -80,6 +90,25 @@ export function ConversationWorkspace({
         <span className={`channel-badge channel-${c.connection.provider}`}>
           {channelLabel(c.connection.provider)}
         </span>
+        <select
+          className={`locale-select ${c.locale_source === "staff_override" ? "pinned" : ""}`}
+          aria-label={t.inbox.localeOverrideLabel}
+          title={
+            c.locale_source === "staff_override"
+              ? t.inbox.localePinnedTitle
+              : t.inbox.localeDetectedTitle
+          }
+          value={c.locale ?? ""}
+          disabled={updateLocale.isPending}
+          onChange={(e) => updateLocale.mutate(e.target.value || null)}
+        >
+          <option value="">{t.inbox.localeAuto}</option>
+          {localeOptions.map((opt) => (
+            <option key={opt.code} value={opt.code}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
         <span className={`handling ${c.handling}`}>Đang: {handlingLabel(c.handling)}</span>
         {c.handling === "bot" && c.status === "open" && (
           <button type="button" className="link" disabled={flag.isPending} onClick={() => flag.mutate()}>

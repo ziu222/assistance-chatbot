@@ -14,6 +14,8 @@ export type Conversation = {
   unread_count: number;
   version: number;
   handling: "bot" | "waiting_human" | "human";
+  locale?: string | null;
+  locale_source?: string;
   created_at: string;
   closed_at: string | null;
   customer: { id: string; display_name: string };

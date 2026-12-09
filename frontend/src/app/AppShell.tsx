@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { parseChannelProvider, type ChannelProvider } from "../entities/conversation/channel";
 import { useHandoffs } from "../entities/handoff/api";
 import type { Me } from "../features/authenticate-user/api";
-import { useLogout } from "../features/authenticate-user/api";
+import { useLogout, useUpdateUiLocale } from "../features/authenticate-user/api";
 import { AgentPage } from "../pages/agent/AgentPage";
 import { ChannelsPage } from "../pages/channels/ChannelsPage";
 import { InboxPage } from "../pages/inbox/InboxPage";
@@ -13,6 +13,7 @@ import { PolicyPage } from "../pages/policy/PolicyPage";
 import { QueuePage } from "../pages/queue/QueuePage";
 import { ShadowPage } from "../pages/shadow/ShadowPage";
 import { TracePage } from "../pages/trace/TracePage";
+import { I18nProvider, normalizeUiLocale, UI_LOCALES, useI18n } from "../shared/i18n";
 import { useEventSignals } from "../shared/lib/useEventSignals";
 
 // Màn hình, hội thoại và run đang chọn nằm trên URL để reload/chia sẻ link giữ nguyên chỗ.
@@ -51,12 +52,23 @@ const inboxUrl = (provider: ChannelProvider | null, c: string | null) => {
 };
 
 export function AppShell({ me, onUnauthorized }: { me: Me; onUnauthorized: () => void }) {
+  const uiLocale = normalizeUiLocale(me.user.ui_locale);
+  return (
+    <I18nProvider locale={uiLocale}>
+      <AppShellContent me={me} onUnauthorized={onUnauthorized} />
+    </I18nProvider>
+  );
+}
+
+function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () => void }) {
+  const { locale, t } = useI18n();
   const [view, setView] = useState<View>(readView);
   const [selected, setSelected] = useState<string | null>(() => param("c"));
   const [provider, setProvider] = useState<ChannelProvider | null>(readProvider);
   const [run, setRun] = useState<string | null>(() => param("run"));
   const live = useEventSignals(onUnauthorized); // onUnauthorized đã ổn định (useCallback ở App)
   const logout = useLogout();
+  const updateUiLocale = useUpdateUiLocale();
   const waiting = useHandoffs().data?.items.filter((t) => t.status === "open").length ?? 0;
   const canManage = me.role === "owner" || me.role === "admin";
 
@@ -110,17 +122,30 @@ export function AppShell({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
               aria-current={v.id === view ? "page" : undefined}
               onClick={() => go(v.id)}
             >
-              {v.label}
+              {t.nav[v.id]}
               {v.id === "queue" && waiting > 0 && <span className="count"> {waiting}</span>}
             </button>
           ))}
         </nav>
         <span className={`live ${live ? "on" : ""}`} role="status">
-          {live ? "Trực tuyến" : "Đang kết nối lại…"}
+          {live ? t.topbar.online : t.topbar.reconnecting}
         </span>
+        <select
+          className="locale-select"
+          aria-label={t.topbar.uiLanguage}
+          value={locale}
+          disabled={updateUiLocale.isPending}
+          onChange={(e) => updateUiLocale.mutate(e.target.value)}
+        >
+          {UI_LOCALES.map((opt) => (
+            <option key={opt.code} value={opt.code}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
         <span className="who">{me.user.display_name}</span>
         <button type="button" className="link" onClick={() => logout.mutate()}>
-          Đăng xuất
+          {t.topbar.logout}
         </button>
       </header>
       {view === "inbox" && (

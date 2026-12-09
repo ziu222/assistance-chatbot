@@ -5,6 +5,7 @@ import {
   channelLabel,
   type ChannelProvider,
 } from "../../entities/conversation/channel";
+import { formatLocaleBadge } from "../../shared/i18n";
 import { formatTime } from "../../shared/lib/format";
 
 const STATUS_FILTERS: { id: ConversationStatusFilter; label: string }[] = [
@@ -84,6 +85,13 @@ export function ConversationList({ selectedId, onSelect, provider, onProviderCha
                     <span className={`channel-badge channel-${c.connection.provider}`}>
                       {channelLabel(c.connection.provider)}
                     </span>
+                    {formatLocaleBadge(c.locale) && (
+                      <span
+                        className={`locale-badge ${c.locale_source === "staff_override" ? "pinned" : ""}`}
+                      >
+                        {formatLocaleBadge(c.locale)}
+                      </span>
+                    )}
                     <time dateTime={c.last_message_at ?? undefined}>{formatTime(c.last_message_at)}</time>
                   </span>
                   <span className="conv-bottom">
