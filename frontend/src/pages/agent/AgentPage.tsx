@@ -9,18 +9,17 @@ import {
   useUpdateAiSettings,
   type Agent,
 } from "../../entities/agent/api";
-import { ApiError } from "../../shared/api/client";
+import { formatBusinessError, microToUsd, usdToMicro } from "../../shared/domain";
 import { useI18n } from "../../shared/i18n";
 
-const MICRO = 1_000_000;
-
 function errorText(e: unknown): string {
-  if (e instanceof ApiError) {
-    if (e.code === "version_conflict") return "Agent vừa được người khác sửa. Đã tải lại, hãy thử lại.";
-    if (e.code === "agent_exists") return "Kênh này đã có agent.";
-    if (e.status === 403) return "Bạn không có quyền thực hiện thao tác này.";
-  }
-  return "Không thực hiện được. Thử lại sau.";
+  return formatBusinessError(e, {
+    overrides: {
+      version_conflict: "Agent vừa được người khác sửa. Đã tải lại, hãy thử lại.",
+      agent_exists: "Kênh này đã có agent.",
+    },
+    fallback: "Không thực hiện được. Thử lại sau.",
+  });
 }
 
 function AiSwitch({ canManage }: { canManage: boolean }) {
@@ -30,7 +29,7 @@ function AiSwitch({ canManage }: { canManage: boolean }) {
   const [cap, setCap] = useState<string | null>(null);
   if (!settings.data) return <p className="state">{t.common.loading}</p>;
   const { ai_enabled, daily_cost_cap_micro } = settings.data;
-  const capUsd = cap ?? String(daily_cost_cap_micro / MICRO);
+  const capUsd = cap ?? String(microToUsd(daily_cost_cap_micro));
 
   return (
     <section className="card" aria-labelledby="ai-switch">
@@ -51,8 +50,8 @@ function AiSwitch({ canManage }: { canManage: boolean }) {
         className="row"
         onSubmit={(e) => {
           e.preventDefault();
-          const usd = Number(capUsd);
-          if (Number.isFinite(usd) && usd >= 0) update.mutate({ daily_cost_cap_micro: Math.round(usd * MICRO) });
+          const micro = usdToMicro(capUsd);
+          if (micro !== null) update.mutate({ daily_cost_cap_micro: micro });
           setCap(null);
         }}
       >

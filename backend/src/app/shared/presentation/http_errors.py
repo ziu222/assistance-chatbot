@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.shared.application.bll import BusinessRuleViolation
 from app.shared.infrastructure.logging import trace_id_var
 from app.shared.infrastructure.metrics import HTTP_DURATION
 
@@ -110,6 +111,10 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api_error(request: Request, exc: ApiError):
         return error_response(request, exc.status, exc.code, exc.message, exc.headers, exc.details)
+
+    @app.exception_handler(BusinessRuleViolation)
+    async def _business_rule_error(request: Request, exc: BusinessRuleViolation):
+        return error_response(request, exc.status, exc.code, exc.message, details=exc.details)
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request: Request, exc: StarletteHTTPException):

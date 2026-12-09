@@ -1,0 +1,50 @@
+/**
+ * Unified Business Error Catalog: maps backend `ApiError` codes & HTTP statuses
+ * into clear, actionable Vietnamese messages without leaking internal codes.
+ */
+
+import { ApiError } from "../api/client";
+
+const CODE_MESSAGES: Record<string, string> = {
+  invalid_credentials: "Email hoặc mật khẩu không đúng.",
+  tenant_required: "Tài khoản thuộc nhiều cửa hàng, vui lòng nhập mã cửa hàng.",
+  version_conflict: "Dữ liệu vừa được người khác cập nhật. Hệ thống đã tải bản mới nhất, bạn hãy thử lại.",
+  agent_exists: "Kênh này đã có Trợ lý AI.",
+  eval_gate_failed: "Cấu hình mới chưa vượt qua bài kiểm tra an toàn. Vui lòng kiểm tra lại kiến thức hoặc bản nháp.",
+  budget_exhausted: "Cửa hàng đã chạm hạn mức chi phí AI trong ngày.",
+  missing_required_fields: "Vui lòng điền đầy đủ các thông tin bắt buộc trước khi xác nhận.",
+  forbidden: "Bạn không có quyền thực hiện thao tác này.",
+};
+
+export function formatBusinessError(
+  error: unknown,
+  options?: {
+    overrides?: Partial<Record<string, string>>;
+    fallback?: string;
+  },
+): string {
+  const fallback = options?.fallback ?? "Không thực hiện được thao tác. Vui lòng thử lại sau.";
+  if (!(error instanceof ApiError)) {
+    return "Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại.";
+  }
+
+  if (options?.overrides?.[error.code]) {
+    return options.overrides[error.code] as string;
+  }
+
+  if (error.code === "rate_limited") {
+    return `Thao tác quá nhanh. Vui lòng đợi ${error.retryAfter ?? 60} giây rồi thử lại.`;
+  }
+
+  if (CODE_MESSAGES[error.code]) {
+    return CODE_MESSAGES[error.code];
+  }
+
+  if (error.status === 403) return CODE_MESSAGES.forbidden;
+  if (error.status === 404) return "Không tìm thấy dữ liệu yêu cầu.";
+  if (error.status === 409) return CODE_MESSAGES.version_conflict;
+  if (error.status === 422) return "Một số thông tin chưa hợp lệ. Vui lòng kiểm tra lại các ô đã nhập.";
+  if (error.status >= 500) return "Hệ thống đang bận tạm thời. Vui lòng thử lại sau ít phút.";
+
+  return fallback;
+}
