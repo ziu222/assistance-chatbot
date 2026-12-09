@@ -15,6 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.authoring.domain.writing import BrandProfile, brand_voice_block
 from app.modules.knowledge.domain.releases import render_knowledge
 from app.modules.knowledge.infrastructure.releases import active_snapshot
+from app.shared.domain.currency import DEFAULT_CURRENCY
+from app.shared.domain.locale_pack import DEFAULT_LOCALE
 
 HISTORY_TURNS = 10
 MAX_NEW_MESSAGES = 50
@@ -38,6 +40,9 @@ class RunContext:
     new: tuple[Line, ...]
     last_sequence: int  # conversations.last_sequence lúc bắt đầu (bất biến 3)
     brand_voice_block: str = ""
+    locale: str = DEFAULT_LOCALE
+    default_locale: str = DEFAULT_LOCALE
+    currency: str = DEFAULT_CURRENCY
 
     @property
     def customer_texts(self) -> list[str]:
@@ -78,11 +83,21 @@ async def build_context(
     s: AsyncSession, tenant_id: UUID, conversation_id: UUID, from_sequence: int, to_sequence: int
 ) -> RunContext:
     base = {"t": tenant_id, "c": conversation_id}
-    last_sequence = (
+    conv_row = (
         await s.execute(
-            text("SELECT last_sequence FROM conversations WHERE tenant_id = :t AND id = :c"), base
+            text(
+                "SELECT c.last_sequence, c.locale, t.default_locale, t.currency "
+                "FROM conversations c "
+                "JOIN tenants t ON t.id = c.tenant_id "
+                "WHERE c.tenant_id = :t AND c.id = :c"
+            ),
+            base,
         )
-    ).scalar_one()
+    ).one()
+    last_sequence = conv_row[0]
+    default_locale = conv_row[2] or DEFAULT_LOCALE
+    conv_locale = conv_row[1] or default_locale
+    currency = conv_row[3] or DEFAULT_CURRENCY
     history_rows = await s.execute(
         _messages("sequence < :frm", "DESC"),
         base | {"frm": from_sequence, "n": HISTORY_TURNS},
@@ -118,4 +133,7 @@ async def build_context(
         new=tuple(_line(r) for r in new_rows),
         last_sequence=last_sequence,
         brand_voice_block=brand_voice_block(profile),
+        locale=conv_locale,
+        default_locale=default_locale,
+        currency=currency,
     )

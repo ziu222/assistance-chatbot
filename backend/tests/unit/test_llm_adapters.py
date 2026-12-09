@@ -293,7 +293,12 @@ async def test_only_supported_parameters_are_sent(h):
 async def test_optional_tool_properties_are_nullable_and_all_required_on_the_wire(h):
     _, rec = await run(h, h.text("ok"), request(tools=tuple(TOOLS)))
     search = next(s for n, _, s in h.wire_tools(rec.requests[0]) if n == "search_products")
-    assert search["required"] == ["query", "limit"]  # OpenAI strict: mọi thuộc tính bắt buộc
+    assert search["required"] == [
+        "query",
+        "catalog_query",
+        "limit",
+    ]  # OpenAI strict: mọi thuộc tính bắt buộc
+    assert {"type": "null"} in search["properties"]["catalog_query"]["anyOf"]
     assert {"type": "null"} in search["properties"]["limit"]["anyOf"]  # tùy chọn ⇒ cho phép null
 
 

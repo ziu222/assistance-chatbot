@@ -25,6 +25,7 @@ from app.modules.orders.infrastructure.repository import (
     current_flow,
     open_request,
 )
+from app.shared.domain.locale_pack import DEFAULT_LOCALE
 
 TEXT_FIELDS = ("name", "address", "delivery_time", "note")
 
@@ -40,9 +41,17 @@ class OrderContext:
     def required(self) -> list[str]:
         return plan(self.config, self.provider, self.request.items)[0]
 
-    def block(self) -> str:
+    def block(self, *, locale: str = DEFAULT_LOCALE, default_locale: str = DEFAULT_LOCALE) -> str:
         r = self.request
-        return render_block(self.config, self.provider, r.items, r.customer, r.missing)
+        return render_block(
+            self.config,
+            self.provider,
+            r.items,
+            r.customer,
+            r.missing,
+            locale=locale,
+            default_locale=default_locale,
+        )
 
 
 async def load_order(

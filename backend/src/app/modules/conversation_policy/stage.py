@@ -24,6 +24,7 @@ from app.modules.conversation_policy.domain.policy import (
 from app.modules.conversation_policy.infrastructure import repository as repo
 from app.modules.conversation_policy.infrastructure.handoffs import bump_priority, open_handoff
 from app.modules.outbound.canned import GateInput, send_block, send_canned
+from app.shared.domain.locale_detect import LocaleSource, detect_conversation_locale
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ async def send_handoff_ack_if_enabled(
     conv: repo.ConversationForPolicy,
     release: repo.Release | None,
     now: datetime,
+    locale: str | None = None,
 ) -> bool:
     """Gửi tin tự động `handoff_ack` qua SendGate ngay khi vừa mở ticket (idempotent theo ticket).
 
@@ -46,7 +48,13 @@ async def send_handoff_ack_if_enabled(
     """
     if release is None:
         return False
-    text = render_handoff_ack(release.config, now, shop_name=conv.shop_name)
+    text = render_handoff_ack(
+        release.config,
+        now,
+        shop_name=conv.shop_name,
+        locale=locale or conv.locale or conv.default_locale,
+        default_locale=conv.default_locale,
+    )
     if text is None:
         return False
     block = send_block(
@@ -97,11 +105,34 @@ class PolicyStage:
         # Khách đòi gặp người (tín hiệu xác định) ⇒ ticket, kể cả khi shop chưa cấu hình gì:
         # khách luôn có lối tới người. Ticket đã có thì không mở thêm (an toàn khi retry).
         now = self._clock()
-        if handling == "bot":
-            texts = await repo.customer_texts(
-                s, req.tenant_id, req.conversation_id, req.from_sequence, req.to_sequence
+        texts = await repo.customer_texts(
+            s, req.tenant_id, req.conversation_id, req.from_sequence, req.to_sequence
+        )
+        raw_source = conv.locale_source
+        cur_source: LocaleSource = (
+            raw_source
+            if raw_source in ("default", "widget_hint", "detected", "staff_override")
+            else "default"
+        )
+        loc_decision = detect_conversation_locale(
+            texts,
+            current_locale=conv.locale,
+            current_source=cur_source,
+            supported_locales=conv.supported_locales,
+            default_locale=conv.default_locale,
+        )
+        conv_locale = loc_decision.locale
+        if loc_decision.changed or conv.locale is None:
+            await repo.update_conversation_locale(
+                s,
+                req.tenant_id,
+                req.conversation_id,
+                locale=loc_decision.locale,
+                source=loc_decision.source,
+                now=now,
             )
-            match = detect_handoff(config, texts)
+        if handling == "bot":
+            match = detect_handoff(config, texts, locale=conv_locale)
             if match is not None:
                 esc_score = await repo.latest_escalation_score(
                     s, req.tenant_id, req.conversation_id
@@ -125,6 +156,7 @@ class PolicyStage:
                         conv=conv,
                         release=release,
                         now=now,
+                        locale=conv_locale,
                     )
         elif handling == "waiting_human":
             esc_score = await repo.latest_escalation_score(s, req.tenant_id, req.conversation_id)
@@ -139,7 +171,14 @@ class PolicyStage:
         state = await repo.load_state(
             s, req.tenant_id, req.conversation_id, handling, req.from_sequence
         )
-        decision = decide(config, state, now, shop_name=conv.shop_name)
+        decision = decide(
+            config,
+            state,
+            now,
+            shop_name=conv.shop_name,
+            locale=conv_locale,
+            default_locale=conv.default_locale,
+        )
         await repo.record(
             s,
             tenant_id=req.tenant_id,

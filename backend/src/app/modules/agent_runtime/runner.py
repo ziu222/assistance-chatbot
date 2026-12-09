@@ -53,7 +53,13 @@ from app.modules.agent_runtime.order_step import (
     load_order,
     with_phone,
 )
-from app.modules.agent_runtime.prompts import CLASSIFY, DRAFT, PROMPT_VERSION, SAFETY
+from app.modules.agent_runtime.prompts import (
+    CLASSIFY,
+    DRAFT,
+    PROMPT_VERSION,
+    SAFETY,
+    reply_policy_block,
+)
 from app.modules.agent_runtime.rules import apply_rules
 from app.modules.agent_runtime.schemas import ClassifyOut, DraftOut, OrderDraftOut
 from app.modules.agent_runtime.signals import behavior_signals, score, semantic_signals
@@ -259,7 +265,7 @@ class AgentRunner:
 
     def _apply_deterministic_rules(self, run: _Run, ctx: RunContext) -> None:
         """2. Rule xác định: không tốn LLM."""
-        outcome = apply_rules(ctx.customer_texts)
+        outcome = apply_rules(ctx.customer_texts, locale=ctx.locale)
         if outcome is not None:
             run.steps.append(Step("rule", outcome.kind, "matched", 0, {"match": outcome.matched}))
             if outcome.kind == "handoff":
@@ -347,8 +353,10 @@ class AgentRunner:
         problems = validate_draft(
             out,
             valid_sources=set(ctx.knowledge_sources) | {("product", p) for p in product_ids},
-            known_amounts=prices | extract_amounts(ctx.knowledge_text),
+            known_amounts=prices | extract_amounts(ctx.knowledge_text, currency=ctx.currency),
             known_urls=frozenset(run.urls),
+            currency=ctx.currency,
+            locale=ctx.locale,
         )
         validate_meta: dict = {"problems": problems}
         if normalized_count:
@@ -405,10 +413,15 @@ class AgentRunner:
         system: tuple[str, ...] = (SAFETY + "\n" + DRAFT, instructions)
         if ctx.brand_voice_block:  # ổn định theo tenant: đặt trước <knowledge> để giữ prompt cache
             system += (ctx.brand_voice_block,)
-        system += (ctx.knowledge_block,)
+        system += (
+            ctx.knowledge_block,
+            reply_policy_block(
+                locale=ctx.locale, catalog_locale=ctx.default_locale, currency=ctx.currency
+            ),
+        )
         schema: type[DraftOut] = DraftOut
         if run.order:  # khối đổi theo hội thoại: sau khối tri thức đã cache (ADR-0028)
-            system += (run.order.block(),)
+            system += (run.order.block(locale=ctx.locale, default_locale=ctx.default_locale),)
             schema = OrderDraftOut
         tools = tuple(t for t in TOOLS if t.name in tpl.tools)
         turns = [Turn(role="user", text=ctx.transcript())]

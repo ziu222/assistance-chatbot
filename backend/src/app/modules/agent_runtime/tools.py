@@ -26,6 +26,7 @@ STALE_AFTER = timedelta(hours=24)  # nguồn ngoài chưa sync quá lâu ⇒ tra
 class _SearchProducts(BaseModel):
     model_config = ConfigDict(extra="forbid")
     query: str = Field(min_length=1, max_length=100)
+    catalog_query: str | None = Field(default=None, max_length=100)
     limit: int = Field(default=3, ge=1, le=5)
 
 
@@ -48,6 +49,13 @@ TOOL_SPECS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "query": {"type": "string", "description": "Tên/mô tả sản phẩm khách hỏi"},
+                "catalog_query": {
+                    "type": "string",
+                    "description": (
+                        "Từ khóa dịch sang ngôn ngữ catalog của shop khi khách hỏi bằng ngôn ngữ "
+                        "khác (tùy chọn)"
+                    ),
+                },
                 "limit": {"type": "integer", "description": "Số kết quả tối đa (1-5)"},
             },
             "required": ["query"],
@@ -100,7 +108,9 @@ async def run_tool(s: AsyncSession, tenant_id: UUID, name: str, args: dict[str, 
     try:
         if name == "search_products":
             p = _SearchProducts.model_validate(args)
-            items = await search_catalog(s, tenant_id, p.query, p.limit)
+            items = await search_catalog(
+                s, tenant_id, p.query, p.limit, catalog_query=p.catalog_query
+            )
             return ToolResult(ok=True, data=[_project(i) for i in items], stale=_stale(items))
         if name == "get_product":
             g = _GetProduct.model_validate(args)

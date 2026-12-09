@@ -39,3 +39,21 @@ có thông tin về" (vd đổi trả) thì luôn là no_source.
 5. complaint: phàn nàn hàng lỗi, thái độ phục vụ, không gắn một đơn cụ thể.
 6. unclear: khách muốn gặp người thật, hoặc không rõ khách cần gì.
 needs_human=false thì để reason rỗng."""
+
+
+def reply_policy_block(*, locale: str, catalog_locale: str, currency: str) -> str:
+    """Khối `<reply_policy>` đặt SAU `<knowledge>` (dynamic suffix) để giữ 100% Prompt Cache."""
+    lines = [
+        f'<reply_policy locale="{locale}" catalog_locale="{catalog_locale}" '
+        f'currency="{currency}" convert_currency="false">',
+        f"- Trả lời đúng ngôn ngữ của khách (`{locale}`).",
+        f"- Mọi giá bán phải giữ nguyên theo đồng tiền `{currency}` đúng như trong <knowledge> "
+        "hoặc kết quả tool; TUYỆT ĐỐI không tự quy đổi tỉ giá sang ngoại tệ khác.",
+    ]
+    if locale != catalog_locale:
+        lines.append(
+            f"- Khi gọi `search_products`, truyền từ khóa gốc của khách vào `query` và bản dịch "
+            f"sang ngôn ngữ catalog (`{catalog_locale}`) vào `catalog_query`."
+        )
+    lines.append("</reply_policy>")
+    return "\n".join(lines)
