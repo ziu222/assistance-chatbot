@@ -52,7 +52,10 @@ jobs:
       - name: Eval regression gate (fake LLM smoke)
         env:
           DATABASE_URL: postgresql+asyncpg://atlas:atlas@localhost:5432/atlas
-        run: uv run python evals/run_eval.py --fake --per-category 2 --baseline evals/baseline.json --max-drop 0.0
+        run: |
+          uv run python evals/run_eval.py --fake --locale vi --per-category 2 --baseline evals/baseline.json --max-drop 0.0
+          uv run python evals/run_eval.py --fake --locale en --per-category 1
+          uv run python evals/run_eval.py --fake --locale ja --per-category 1
 
   widget:
     runs-on: ubuntu-latest
