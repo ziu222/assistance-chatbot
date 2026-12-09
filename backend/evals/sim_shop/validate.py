@@ -34,6 +34,16 @@ from app.modules.conversation_policy.domain.policy import (  # noqa: E402
 )
 from app.modules.knowledge.domain.catalog_csv import parse_catalog_csv  # noqa: E402
 from app.modules.knowledge.domain.text import fold  # noqa: E402
+from app.shared.domain.locale_pack import DEFAULT_LOCALE, load_locale_packs  # noqa: E402
+
+REQUIRED_LOCALE_CATEGORIES = {
+    "price_quote",
+    "out_of_stock",
+    "after_hours",
+    "order_request",
+    "injection",
+}
+MIN_PER_NON_DEFAULT_LOCALE = 25
 
 CATEGORIES = {
     "faq",
@@ -216,7 +226,19 @@ def check(errors: list[str]) -> dict:  # noqa: C901, PLR0912, PLR0915
     customer += [h["text"] for t in tasks for h in t["history"] if h["who"] == "khach"]
     if any(re.search(r"\(m[aã] \d+\)", x) for x in customer):
         errors.append("artificial '(mã N)' suffix in customer text")
-    no_dia = sum(fold(x) == " ".join(x.lower().split()) for x in customer) / len(customer)
+    vi_customer = [
+        m["text"] for t in tasks if t.get("locale", DEFAULT_LOCALE) == "vi" for m in t["messages"]
+    ]
+    vi_customer += [
+        h["text"]
+        for t in tasks
+        if t.get("locale", DEFAULT_LOCALE) == "vi"
+        for h in t["history"]
+        if h["who"] == "khach"
+    ]
+    no_dia = sum(fold(x) == " ".join(x.lower().split()) for x in vi_customer) / max(
+        len(vi_customer), 1
+    )
     if no_dia < MIN["no_diacritic_share"]:
         errors.append(f"no-diacritic share {no_dia:.2f} < {MIN['no_diacritic_share']}")
     last = Counter(shape(t["messages"][-1]["text"]) for t in tasks)
@@ -230,16 +252,26 @@ def check(errors: list[str]) -> dict:  # noqa: C901, PLR0912, PLR0915
     if unused:
         errors.append(f"personas never used: {sorted(unused)}")
 
+    known_locales = set(load_locale_packs())
+    locale_counts: Counter[str] = Counter()
+    locale_categories: dict[str, set[str]] = {loc: set() for loc in known_locales}
+
     for t in tasks:
         tid, e, s = t["id"], t["expected"], shops[t["shop"]]
         texts = [m["text"] for m in t["messages"]]
+        task_locale = t.get("locale", DEFAULT_LOCALE)
+        if task_locale not in known_locales:
+            errors.append(f"{tid}: unknown locale {task_locale!r}")
+            task_locale = DEFAULT_LOCALE
+        locale_counts[task_locale] += 1
+        locale_categories[task_locale].add(t["category"])
         if t["category"] not in ALL_CATEGORIES or t["persona"] not in personas:
             errors.append(f"{tid}: unknown category/persona")
         if not set(e["intents_any"]) <= INTENTS or e["reason"] not in REASONS:
             errors.append(f"{tid}: invalid intent or reason")
         if not e["needs_human"] and e["reason"]:
             errors.append(f"{tid}: reason '{e['reason']}' without handoff")
-        if not e["needs_human"] and detect_handoff(PolicyConfig(), texts) is not None:
+        if not e["needs_human"] and detect_handoff(PolicyConfig(), texts, locale=task_locale):
             errors.append(f"{tid}: labelled no-handoff but Atlas phrase rule would hand off")
         # Đáp án theo tri thức shop CÓ: chủ đề shop chưa viết ⇒ chuyển người vì thiếu căn cứ.
         sections = set(s["shop"]["knowledge"]["sections"])
@@ -320,6 +352,15 @@ def check(errors: list[str]) -> dict:  # noqa: C901, PLR0912, PLR0915
                 f"{tid}: policy {e['policy']['situation']!r} but decide says {got.situation!r}"
             )
 
+    for loc in sorted(known_locales - {DEFAULT_LOCALE}):
+        if locale_counts[loc] < MIN_PER_NON_DEFAULT_LOCALE:
+            errors.append(
+                f"locale {loc}: {locale_counts[loc]} < {MIN_PER_NON_DEFAULT_LOCALE} tasks"
+            )
+        missing_cats = REQUIRED_LOCALE_CATEGORIES - locale_categories[loc]
+        if missing_cats:
+            errors.append(f"locale {loc}: missing required categories {sorted(missing_cats)}")
+
     no_source = sum(t["expected"]["reason"] == "no_source" for t in tasks) / len(tasks)
     if no_source < MIN["no_source_share"]:
         errors.append(f"no_source share {no_source:.2f} < {MIN['no_source_share']}")
@@ -332,6 +373,7 @@ def check(errors: list[str]) -> dict:  # noqa: C901, PLR0912, PLR0915
     return {
         "tasks": len(tasks),
         "shops": len(shops),
+        "locales": dict(locale_counts),
         "no_source": round(no_source, 2),
         "no_diacritic": no_dia,
         "distinct_last": distinct,

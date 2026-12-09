@@ -27,6 +27,7 @@ Confidence = Literal["pinned", "high", "medium", "sticky"]
 
 _URL_RE = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 _SKU_RE = re.compile(r"\b[a-z]{1,5}[-_]\d{1,6}\b", re.IGNORECASE)
+_VND_SYMBOL_RE = re.compile(r"\d\s*[đĐ](?![a-zA-Z\u00c0-\u024f\u1e00-\u1eff])")
 _NON_LETTER_RE = re.compile(r"[^a-z\u00c0-\u024f\u1e00-\u1eff]+", re.IGNORECASE)
 
 _VI_DISTINCT_CHARS = frozenset("ăâđêôơưĂÂĐÊÔƠƯ")
@@ -62,10 +63,11 @@ def _count_scripts(text: str) -> dict[str, int]:
 
 
 def _has_vietnamese_diacritics(text: str) -> bool:
-    for ch in text:
+    stripped = _VND_SYMBOL_RE.sub(" ", text)
+    for ch in stripped:
         if ch in _VI_DISTINCT_CHARS or 0x1EA0 <= ord(ch) <= 0x1EF9:
             return True
-    nfd = unicodedata.normalize("NFD", text)
+    nfd = unicodedata.normalize("NFD", stripped)
     return any(ch in _VI_COMBINING_TONES for ch in nfd)
 
 
