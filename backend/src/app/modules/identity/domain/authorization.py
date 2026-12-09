@@ -28,6 +28,7 @@ class StaffActor:
     display_name: str
     tenant_name: str
     tenant_slug: str
+    ui_locale: str = "vi"
 
 
 def authorize(actor: StaffActor, action: str, resource_tenant_id: UUID) -> bool:

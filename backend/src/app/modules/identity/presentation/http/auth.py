@@ -7,7 +7,9 @@ from fastapi import APIRouter, Cookie, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.identity.domain.authorization import StaffActor
+from app.modules.identity.infrastructure import localization as loc_repo
 from app.modules.identity.infrastructure import staff_sessions
+from app.shared.domain.localization import validate_ui_locale
 from app.shared.infrastructure.rate_limit import hashed
 from app.shared.presentation.http_errors import ApiError
 from app.shared.presentation.rate_limit import enforce_rate_limit
@@ -56,6 +58,7 @@ def _me(actor: StaffActor) -> dict:
             "id": str(actor.user_id),
             "email": actor.email,
             "display_name": actor.display_name,
+            "ui_locale": actor.ui_locale,
         },
         "tenant": {
             "id": str(actor.tenant_id),
@@ -64,6 +67,11 @@ def _me(actor: StaffActor) -> dict:
         },
         "role": actor.role,
     }
+
+
+class PreferencesPatchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ui_locale: str = Field(min_length=2, max_length=32)
 
 
 @router.post("/login", dependencies=[Csrf])
@@ -109,3 +117,17 @@ async def logout(
 @router.get("/me")
 async def me(actor: CurrentStaff) -> dict:
     return _me(actor)
+
+
+@router.patch("/me/preferences", dependencies=[Csrf])
+async def update_my_preferences(
+    body: PreferencesPatchIn, request: Request, actor: CurrentStaff
+) -> dict:
+    """Nhân viên đổi ngôn ngữ giao diện cá nhân (`users.ui_locale`, thiết kế 07 §8.1)."""
+    try:
+        ui_locale = validate_ui_locale(body.ui_locale)
+    except ValueError as exc:
+        raise ApiError(422, "invalid_request", str(exc)) from exc
+    async with request.app.state.session_factory() as s, s.begin():
+        await loc_repo.update_user_ui_locale(s, actor.user_id, ui_locale)
+    return {"ui_locale": ui_locale}

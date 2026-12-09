@@ -13,7 +13,7 @@ from app.modules.identity.infrastructure.passwords import verify_password
 
 # Mọi thứ phải còn hiệu lực: user, membership, tenant.
 _ACTIVE_MEMBERSHIPS = (
-    "SELECT u.id AS user_id, u.email, u.display_name, m.tenant_id, m.role, "
+    "SELECT u.id AS user_id, u.email, u.display_name, u.ui_locale, m.tenant_id, m.role, "
     "t.name AS tenant_name, t.slug AS tenant_slug "
     "FROM users u JOIN tenant_memberships m ON m.user_id = u.id "
     "JOIN tenants t ON t.id = m.tenant_id "
@@ -34,6 +34,7 @@ def _actor(row) -> StaffActor:
         row.display_name,
         row.tenant_name,
         row.tenant_slug,
+        row.ui_locale or "vi",
     )
 
 

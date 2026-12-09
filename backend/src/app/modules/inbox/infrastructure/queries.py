@@ -12,7 +12,7 @@ from app.shared.domain.tenant import TenantContext
 
 _SELECT = (
     "SELECT c.id, c.status, c.last_sequence, c.last_message_at, c.last_message_preview, "
-    "c.unread_count, c.version, c.handling, c.created_at, c.closed_at, "
+    "c.unread_count, c.version, c.handling, c.locale, c.locale_source, c.created_at, c.closed_at, "
     "cu.id AS customer_id, cu.display_name AS customer_name, "
     "ch.id AS connection_id, ch.provider, "
     "(SELECT max(m.occurred_at) FROM messages m "
@@ -72,6 +72,8 @@ def conversation_json(r) -> dict:
         "unread_count": r.unread_count,
         "version": r.version,
         "handling": r.handling,
+        "locale": getattr(r, "locale", None),
+        "locale_source": getattr(r, "locale_source", "default"),
         "created_at": r.created_at.isoformat(),
         "closed_at": r.closed_at.isoformat() if r.closed_at else None,
         "customer": {"id": str(r.customer_id), "display_name": r.customer_name},

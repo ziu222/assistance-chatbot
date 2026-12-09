@@ -40,6 +40,7 @@ from app.modules.integration.domain.normalization import (
 from app.modules.learning.infrastructure.drafts import discard_shown_draft, record_use
 from app.modules.outbound.infrastructure.monitoring import record_staff_correction_if_applicable
 from app.shared.application.errors import TransientDatabaseError
+from app.shared.domain.localization import validate_conversation_locale
 from app.shared.domain.tenant import TenantContext
 from app.shared.presentation.http_errors import ApiError
 
@@ -63,6 +64,11 @@ class LinkCustomerIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     other_customer_id: UUID
     note: str | None = Field(default=None, max_length=MAX_LINK_NOTE_LEN)
+
+
+class ConversationLocaleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    locale: str | None = Field(default=None, min_length=2, max_length=32)
 
 
 def _ctx(actor: StaffActor, action: str) -> TenantContext:
@@ -111,6 +117,25 @@ async def close_conversation(conversation_id: UUID, request: Request, actor: Cur
     ctx = _ctx(actor, "conversation.reply")
     async with request.app.state.session_factory() as s, s.begin():
         ok = await lifecycle.close_conversation(s, ctx, conversation_id)
+        if not ok:
+            raise _not_found()
+        row = await queries.get_conversation(s, ctx, conversation_id)
+    assert row is not None
+    return queries.conversation_json(row)
+
+
+@router.patch("/{conversation_id}/locale", dependencies=[Csrf])
+async def update_conversation_locale(
+    conversation_id: UUID, body: ConversationLocaleIn, request: Request, actor: CurrentStaff
+) -> dict:
+    """Nhân viên ghim tay ngôn ngữ hội thoại (`locale_source = 'staff_override'`) hoặc gỡ ghim."""
+    ctx = _ctx(actor, "conversation.reply")
+    try:
+        locale = validate_conversation_locale(body.locale)
+    except ValueError as exc:
+        raise ApiError(422, "invalid_request", str(exc)) from exc
+    async with request.app.state.session_factory() as s, s.begin():
+        ok = await lifecycle.set_conversation_locale(s, ctx, conversation_id, locale=locale)
         if not ok:
             raise _not_found()
         row = await queries.get_conversation(s, ctx, conversation_id)

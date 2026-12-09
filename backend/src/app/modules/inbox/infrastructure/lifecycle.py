@@ -78,3 +78,22 @@ async def reopen_conversation(s: AsyncSession, ctx: TenantContext, conversation_
     )
     await _emit_updated(s, ctx.tenant_id, conversation_id)
     return True
+
+
+async def set_conversation_locale(
+    s: AsyncSession, ctx: TenantContext, conversation_id: UUID, *, locale: str | None
+) -> bool:
+    """Ghim tay ngôn ngữ hội thoại (`staff_override`) hoặc gỡ ghim (`default`)."""
+    source = "staff_override" if locale is not None else "default"
+    res = await s.execute(
+        text(
+            "UPDATE conversations SET locale = :loc, locale_source = :src, "
+            "locale_updated_at = now(), updated_at = now() "
+            "WHERE tenant_id = :t AND id = :c"
+        ),
+        {"loc": locale, "src": source, "t": ctx.tenant_id, "c": conversation_id},
+    )
+    if res.rowcount == 0:
+        return False
+    await _emit_updated(s, ctx.tenant_id, conversation_id)
+    return True
