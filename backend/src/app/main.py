@@ -14,6 +14,7 @@ from app.modules.agent_runtime.presentation.http.agent_runs import router as age
 from app.modules.authoring.presentation.http.writing import router as writing_api
 from app.modules.conversation_policy.presentation.http.policy import router as policy_api
 from app.modules.identity.presentation.http.auth import router as staff_auth
+from app.modules.identity.presentation.http.localization import router as localization_api
 from app.modules.inbox.presentation.http.events import router as staff_events
 from app.modules.inbox.presentation.http.staff_inbox import (
     customers_router as staff_customers,
@@ -82,6 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(zalo_webhook)
     app.include_router(channels_api)
     app.include_router(staff_auth)
+    app.include_router(localization_api)
     app.include_router(staff_inbox)
     app.include_router(staff_customers)
     app.include_router(staff_events)
