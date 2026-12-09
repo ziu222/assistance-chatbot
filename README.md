@@ -241,7 +241,42 @@ AST tests in `backend/tests/unit/test_architecture.py` enforce Clean Architectur
 | **Sim-Shop Benchmark** (`sim_shop/tasks.json`) | **545+ tasks** · **23 categories** | Grounding, price anti-hallucination, policy, prompt injection, informal Vietnamese, multi-intent, order edge cases, multilingual `en`/`ja` support |
 | **Multi-Industry Shops** (`sim_shop/shops/`) | **12 shops** · **4 verticals** | Beauty, Fashion, Home, Tech (`catalog.csv`, `faq.json`, `policy.md`, `orders.json`) |
 | **Judge & Authoring Suites** | **32 golden pairs** + **20 cases** | Shadow Judge calibration + Brand Voice & 3-line Handoff Summary evals |
+| **4-Pillar Pipeline Eval** (`pipeline/`) | **Data · Quality · Ops · Cost** | Bitext adapter, offline & live LLM SLA gates, token/cost telemetry ([Pipeline Report](docs/reports/2026-12-09-pipeline-optimization-report.md)) |
 | **CI Regression Gate** (`baseline.json`) | Every PR (`--fake`) | Wilson 95% CI, paired McNemar (`compare_runs.py`), token/cost & p95 latency budgets |
+
+---
+
+## Operate-Mode UI & ERP Business Logic Layer (BLL)
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Admin Inbox SPA &amp; Customer Widget</strong>
+      <ul>
+        <li><strong>Operate-mode design system:</strong> Tailwind CSS v4, <code>lucide-react</code>, <code>sonner</code> toasts, Light &amp; Dark themes, <code>tabular-nums</code>, and WCAG-compliant contrast.</li>
+        <li><strong>3-column Inbox workspace:</strong> grouped navigation, live conversation search, collapsible Right Inspector (channel/handler overview, quick actions, orders, linked customers, PII erasure), and 3-step Quick-Start Onboarding.</li>
+        <li><strong>Zero-bloat Customer Widget:</strong> Light/Dark iframe CSS synced with Emerald Ink palette while keeping <code>loader.js</code> at <strong>2.28 kB gzip</strong> (<code>&lt;= 4 kB</code> ADR-0017 budget).</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <strong>ERP-Grade Business Logic Layer (BLL)</strong>
+      <ul>
+        <li><strong>Backend Shared BLL (<code>shared/application/bll.py</code>):</strong> <code>ActorContext</code>, CQS <code>CommandHandler</code>/<code>QueryHandler</code> contracts, <code>BusinessRuleViolation</code> auto-mapped to standard HTTP errors.</li>
+        <li><strong>Domain Value Objects &amp; RBAC:</strong> <code>Decimal</code>-exact <code>MicroUsdBudget</code> + 19-capability RBAC matrix (<code>staff &lt; admin &lt; owner</code>) mirrored across Backend &amp; Frontend.</li>
+        <li><strong>Frontend Domain Core (<code>shared/domain/</code>):</strong> centralized <code>money.ts</code>, <code>permissions.ts</code>, and unified <code>formatBusinessError()</code> catalog.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+| ERP BLL Phase | Scope | Status |
+|---|---|---|
+| **B1 · Shared BLL Core** | `MicroUsdBudget`, 19-capability RBAC matrix, `ActorContext`, CQS protocols, Frontend `shared/domain/` | **Shipped** |
+| **B2 · Readiness &amp; Quick-Setup** | `GET /workspace/readiness`, `BotSilenceReasonResolver`, 1-click safe onboarding command | Planned |
+| **B3 · Service Desk Workbench** | Unified Inbox/Queue/Order filters, conversation AI diagnostics, atomic auto-claim on reply | Planned |
+| **B4 · Conversational OMS Lite** | Atomic order confirmation with `OrderFlowConfig` guard, price/currency snapshot, audit trail | Planned |
+| **B5 · Knowledge MDM &amp; Policy** | Modular Knowledge MDM, 6-topic quick-fill templates, schedule presets &amp; live policy simulator | Planned |
+| **B6 · AI Trust Center** | 4-level Trust Ladder UX, FinOps budget meter, Expert diagnostics drawer &amp; ADR-0041 | Planned |
 
 ---
 
@@ -256,9 +291,9 @@ AST tests in `backend/tests/unit/test_architecture.py` enforce Clean Architectur
     <td width="50%" valign="top">
       <strong>Workspace Modules</strong>
       <table>
-        <tr><td><code>backend/</code></td><td>FastAPI modular monolith, Alembic, workers, unit &amp; Postgres tests, eval harness</td></tr>
-        <tr><td><code>widget/</code></td><td>Shadow DOM <code>loader.js</code> (≈ 2.3 kB gzip) + React iframe (<code>/w/{key}</code>, <code>/c/{key}</code>)</td></tr>
-        <tr><td><code>frontend/</code></td><td>Admin Inbox SPA (React, TS, TanStack Query, FSD) + <code>vercel.json</code></td></tr>
+        <tr><td><code>backend/</code></td><td>FastAPI modular monolith, ERP BLL core, Alembic, workers, unit/Postgres tests, eval harness</td></tr>
+        <tr><td><code>widget/</code></td><td>Shadow DOM <code>loader.js</code> (2.28 kB gzip) + Light/Dark React iframe (<code>/w/{key}</code>, <code>/c/{key}</code>)</td></tr>
+        <tr><td><code>frontend/</code></td><td>Admin Inbox SPA (React, TS, Tailwind v4, TanStack Query, FSD + <code>shared/domain/</code>) + <code>vercel.json</code></td></tr>
         <tr><td><code>e2e/</code></td><td>Playwright E2E (chat, standalone, customer links, PII erasure, XSS, SSE)</td></tr>
         <tr><td><code>deploy/</code></td><td>Docker Compose + Observability, $0 Live Demo, AWS Terraform</td></tr>
         <tr><td><code>scripts/</code></td><td><code>bump_version.py</code>, <code>validate_tag.py</code>, deterministic release packager</td></tr>
@@ -271,7 +306,7 @@ AST tests in `backend/tests/unit/test_architecture.py` enforce Clean Architectur
         <tr><td><strong>ADRs</strong></td><td><a href="docs/adr/README.md">23 ADRs (ADR-0008 – ADR-0040)</a></td></tr>
         <tr><td><strong>Guides</strong></td><td><a href="docs/guides/01-test-pipeline.md">Pipeline</a> · <a href="docs/guides/02-local-development.md">Local Dev</a> · <a href="docs/guides/03-channel-integrations.md">Channels</a> · <a href="docs/guides/04-running-evals.md">Evals</a> · <a href="docs/guides/05-deployment-and-release.md">Release</a></td></tr>
         <tr><td><strong>Embed Recipes</strong></td><td><a href="docs/embed/README.md">WordPress, Shopify, Haravan, Sapo, Wix, Webflow, SPA</a></td></tr>
-        <tr><td><strong>Ops &amp; Reports</strong></td><td><a href="docs/ops/runbook.md">Runbook</a> · <a href="docs/runbooks/outbox.md">Outbox</a> · <a href="docs/reports/2026-12-09-step6-multilingual-audit.md">Step 6 Audit</a> · <a href="CHANGELOG.md">Changelog</a></td></tr>
+        <tr><td><strong>Ops &amp; Reports</strong></td><td><a href="docs/ops/runbook.md">Runbook</a> · <a href="docs/runbooks/outbox.md">Outbox</a> · <a href="docs/reports/2026-12-09-pipeline-optimization-report.md">Pipeline Report</a> · <a href="docs/reports/2026-12-09-step6-multilingual-audit.md">Step 6 Audit</a> · <a href="CHANGELOG.md">Changelog</a></td></tr>
       </table>
     </td>
   </tr>
