@@ -153,7 +153,11 @@ type AtlasWindow = Window & {
       const next = parseLoaderLang(code);
       if (next === null && code.trim().toLowerCase() !== "auto") return;
       currentLang = next;
-      frame?.contentWindow?.postMessage({ type: "atlas:set_locale", locale: next ?? "auto" }, origin);
+      if (!frame) return;
+      const send = () =>
+        frame?.contentWindow?.postMessage({ type: "atlas:set_locale", locale: next ?? "auto" }, origin);
+      frame.addEventListener("load", send, { once: true });
+      send();
     };
 
     const api: AtlasChatApi = {

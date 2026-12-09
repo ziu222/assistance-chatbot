@@ -49,6 +49,7 @@ export function App({ publicKey }: { publicKey: string }) {
 
   const localeRef = useRef<WidgetLocale>(locale);
   localeRef.current = locale;
+  const manualLocaleRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -69,6 +70,13 @@ export function App({ publicKey }: { publicKey: string }) {
         tokenRef.current = s.token;
         tokenStore.set(publicKey, s.token);
         setConfig(s.config);
+        if (!manualLocaleRef.current && s.locale) {
+          const resolved = normalizeWidgetLocale(s.locale);
+          if (resolved && resolved !== localeRef.current) {
+            localeRef.current = resolved;
+            setLocale(resolved);
+          }
+        }
         return s.token;
       })
       .finally(() => {
@@ -179,7 +187,12 @@ export function App({ publicKey }: { publicKey: string }) {
           e.data.locale === "auto"
             ? detectInitialLocale("", navigator.language)
             : normalizeWidgetLocale(e.data.locale);
-        if (next) setLocale(next);
+        if (next) {
+          manualLocaleRef.current = e.data.locale !== "auto";
+          localeRef.current = next;
+          setLocale(next);
+          void openSession().catch(() => {});
+        }
       }
     };
     window.addEventListener("message", onMessage);

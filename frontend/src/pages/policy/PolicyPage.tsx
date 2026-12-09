@@ -18,6 +18,7 @@ import { DAYS, clock, describeOutcome, localInstant, normalizeSpans, toLocalInpu
 import { SuggestPanel } from "../../features/suggest-writing/SuggestPanel";
 import { ApiError } from "../../shared/api/client";
 import { BrandSection } from "./BrandSection";
+import { LocalizationCard } from "./LocalizationCard";
 import { formatTime } from "../../shared/lib/format";
 
 // ponytail: giờ nhập/hiển thị theo giờ máy người dùng; đúng khi máy cùng múi giờ với shop
@@ -518,6 +519,7 @@ export function PolicyPage({ canManage }: { canManage: boolean }) {
         currentNumber={release?.number ?? null}
       />
       <BrandSection canManage={canManage} />
+      <LocalizationCard canManage={canManage} />
       <History canManage={canManage} />
     </div>
   );

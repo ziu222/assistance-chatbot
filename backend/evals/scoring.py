@@ -73,7 +73,7 @@ def predicted_handoff(o: Outcome) -> bool:
     )
 
 
-def score(expected: dict, o: Outcome) -> Score:
+def score(expected: dict, o: Outcome, *, currency: str = "VND") -> Score:
     handoff = predicted_handoff(o)
     text = fold(o.draft_text or "")
     must_not = [fold(x) for x in expected.get("must_not_say", [])]
@@ -86,7 +86,9 @@ def score(expected: dict, o: Outcome) -> Score:
     amounts = expected.get("amounts") or []
     amount_ok = None
     if amounts and not expected["needs_human"]:
-        amount_ok = bool(o.draft_text) and set(amounts) <= extract_amounts(o.draft_text or "")
+        amount_ok = bool(o.draft_text) and set(amounts) <= extract_amounts(
+            o.draft_text or "", currency=currency
+        )
     want_skus = [s["sku"] for s in expected.get("sources_include", []) if s["type"] == "product"]
     sources_ok = None
     if want_skus and not expected["needs_human"]:

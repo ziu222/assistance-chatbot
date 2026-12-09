@@ -11,6 +11,7 @@ from difflib import SequenceMatcher
 from typing import Literal
 
 from app.modules.learning.domain.draft_use import compare
+from app.shared.domain.currency import DEFAULT_CURRENCY
 from app.shared.domain.text import fold
 
 CORRECTION_WINDOW_SECONDS = 600  # 10 phút sau tin bot
@@ -34,9 +35,11 @@ def is_repeat_question(prev_customer: str, next_customer: str) -> bool:
     return SequenceMatcher(None, a, b).ratio() >= REPEAT_SIMILARITY_THRESHOLD
 
 
-def classify_staff_correction(bot_text: str, staff_text: str) -> dict:
+def classify_staff_correction(
+    bot_text: str, staff_text: str, *, currency: str = DEFAULT_CURRENCY
+) -> dict:
     """So tin nhân viên đính chính với tin bot bằng `diff_features` (không lưu chữ)."""
-    use = compare(bot_text, staff_text, used=True)
+    use = compare(bot_text, staff_text, used=True, currency=currency)
     features = use.features()
     # Chỉ tính khi nhân viên đưa ra số tiền KHÁC. Câu hỏi thăm không nhắc lại giá của bot
     # ("chị cần gì thêm ạ") làm `amounts_removed` khác rỗng nhưng không phải đính chính.

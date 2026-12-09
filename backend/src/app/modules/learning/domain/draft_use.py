@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from difflib import SequenceMatcher
 from typing import Literal
 
+from app.shared.domain.currency import DEFAULT_CURRENCY
 from app.shared.domain.text import extract_amounts
 
 Action = Literal["as_is", "edited", "discarded"]
@@ -54,13 +55,15 @@ class DraftUse:
         )
 
 
-def compare(draft: str, sent: str | None, *, used: bool) -> DraftUse:
+def compare(
+    draft: str, sent: str | None, *, used: bool, currency: str = DEFAULT_CURRENCY
+) -> DraftUse:
     """`used` = nhân viên bấm Dùng/Sửa (gửi kèm draft_id); `sent` None = bấm Bỏ, không gửi gì."""
     if sent is None or not used:
         return DraftUse("discarded", 1.0, [], [], False, 0, 0)
     a, b = _norm(draft), _norm(sent)
     ratio = round(1 - SequenceMatcher(None, a, b).ratio(), 3)
-    da, ds = extract_amounts(draft), extract_amounts(sent)
+    da, ds = extract_amounts(draft, currency=currency), extract_amounts(sent, currency=currency)
     return DraftUse(
         action="as_is" if a == b else "edited",
         edit_ratio=0.0 if a == b else ratio,
