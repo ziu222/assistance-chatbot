@@ -76,8 +76,9 @@ from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
 from app.config.settings import Settings, get_settings  # noqa: E402
 from app.modules.agent_management.infrastructure.templates import get_template  # noqa: E402
 from app.modules.agent_runtime.infrastructure.run_requests import RunRequest  # noqa: E402
-from app.modules.agent_runtime.llm.factory import build_llm  # noqa: E402
-from app.modules.agent_runtime.llm.port import LLMRequest, Turn, Usage  # noqa: E402
+from app.modules.agent_runtime.llm.factory import build_backends, build_llm  # noqa: E402
+from app.modules.agent_runtime.llm.failover import FailoverLLM  # noqa: E402
+from app.modules.agent_runtime.llm.port import LLMRequest, Target, Turn, Usage  # noqa: E402
 from app.modules.agent_runtime.llm.pricing import cost_micro as llm_cost_micro  # noqa: E402
 from app.modules.agent_runtime.prompts import (  # noqa: E402
     CLASSIFY,
@@ -572,9 +573,18 @@ async def _execute_offline_pipeline(
     if args.live_llm:
         settings = Settings(_env_file=args.env_file) if args.env_file else get_settings()
         tpl = get_template(run_eval.TEMPLATE, args.template_version)
-        llm, _ = build_llm(
-            settings, {f"{tpl.key}.v{tpl.version}": {tpl.routes.classify, tpl.routes.draft}}
-        )
+        if args.model:
+            backends = build_backends(settings)
+            provider = "openai" if args.model.startswith("gpt-") else "anthropic"
+            override_routes = {
+                tpl.routes.classify: (Target(provider, args.model, max_tokens=1024, timeout_s=45),),
+                tpl.routes.draft: (Target(provider, args.model, max_tokens=2048, timeout_s=45),),
+            }
+            llm = FailoverLLM(override_routes, backends)
+        else:
+            llm, _ = build_llm(
+                settings, {f"{tpl.key}.v{tpl.version}": {tpl.routes.classify, tpl.routes.draft}}
+            )
 
     # Projected token profile when `--live-llm` is off.
     proj_provider, proj_model = "anthropic", "claude-haiku-5-5"
@@ -976,6 +986,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --offline-pipeline, call the real configured LLM (CLASSIFY + DRAFT + validate)",
     )
     ap.add_argument("--env-file", help="optional .env path for loading LLM credentials")
+    ap.add_argument(
+        "--model",
+        help="override LLM model for --live-llm (e.g. claude-sonnet-4-6, claude-haiku-5-5)",
+    )
     ap.add_argument("--fake", action="store_true", help="use offline GenericFake LLM (zero cost)")
     ap.add_argument(
         "--etl-only",
