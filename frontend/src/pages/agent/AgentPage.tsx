@@ -10,6 +10,7 @@ import {
   type Agent,
 } from "../../entities/agent/api";
 import { ApiError } from "../../shared/api/client";
+import { useI18n } from "../../shared/i18n";
 
 const MICRO = 1_000_000;
 
@@ -23,16 +24,17 @@ function errorText(e: unknown): string {
 }
 
 function AiSwitch({ canManage }: { canManage: boolean }) {
+  const { t } = useI18n();
   const settings = useAiSettings();
   const update = useUpdateAiSettings();
   const [cap, setCap] = useState<string | null>(null);
-  if (!settings.data) return <p className="state">Đang tải…</p>;
+  if (!settings.data) return <p className="state">{t.common.loading}</p>;
   const { ai_enabled, daily_cost_cap_micro } = settings.data;
   const capUsd = cap ?? String(daily_cost_cap_micro / MICRO);
 
   return (
     <section className="card" aria-labelledby="ai-switch">
-      <h2 id="ai-switch">AI của cửa hàng</h2>
+      <h2 id="ai-switch">{t.agent.aiSwitchTitle}</h2>
       <label className="row">
         <input
           type="checkbox"
@@ -41,7 +43,8 @@ function AiSwitch({ canManage }: { canManage: boolean }) {
           onChange={(e) => update.mutate({ ai_enabled: e.target.checked })}
         />
         <span>
-          {ai_enabled ? "AI đang bật" : "AI đang tắt"} <small className="muted">(kill switch: tắt là dừng mọi run ngay)</small>
+          {ai_enabled ? t.agent.aiEnabled : t.agent.aiDisabled}{" "}
+          <small className="muted">(kill switch: tắt là dừng mọi run ngay)</small>
         </span>
       </label>
       <form
@@ -54,7 +57,7 @@ function AiSwitch({ canManage }: { canManage: boolean }) {
         }}
       >
         <label>
-          Trần chi phí mỗi ngày (USD){" "}
+          {t.agent.dailyCapLabel}{" "}
           <input
             type="number"
             min="0"
@@ -65,7 +68,7 @@ function AiSwitch({ canManage }: { canManage: boolean }) {
           />
         </label>
         <button type="submit" disabled={!canManage || cap === null || update.isPending}>
-          Lưu
+          {t.common.save}
         </button>
       </form>
       {update.isError && (
@@ -209,16 +212,17 @@ function CreateAgent() {
 }
 
 export function AgentPage({ canManage }: { canManage: boolean }) {
+  const { t } = useI18n();
   const agents = useAgents();
   return (
     <div className="admin-page">
-      <h1>Agent</h1>
-      {!canManage && <p className="muted">Bạn chỉ có quyền xem. Chủ cửa hàng hoặc quản trị viên mới đổi được cấu hình.</p>}
+      <h1>{t.agent.title}</h1>
+      {!canManage && <p className="muted">{t.agent.viewOnlyNote}</p>}
       <AiSwitch canManage={canManage} />
-      {agents.isPending && <p className="state">Đang tải…</p>}
+      {agents.isPending && <p className="state">{t.common.loading}</p>}
       {agents.isError && (
         <p className="error" role="alert">
-          Không tải được danh sách agent.
+          {t.agent.loadError}
         </p>
       )}
       {agents.data?.items.map((a) => <AgentCard key={`${a.id}.${a.version}`} agent={a} canManage={canManage} />)}

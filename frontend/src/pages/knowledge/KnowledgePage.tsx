@@ -27,6 +27,7 @@ import {
 } from "../../entities/knowledge/topics";
 import { SuggestPanel } from "../../features/suggest-writing/SuggestPanel";
 import { ApiError } from "../../shared/api/client";
+import { useI18n } from "../../shared/i18n";
 import { StarterPacksCard } from "./StarterPacksCard";
 
 const VND = new Intl.NumberFormat("vi-VN");
@@ -683,14 +684,14 @@ function ReleasesTab({ canManage }: { canManage: boolean }) {
   );
 }
 
-const TABS: { id: "faq" | "doc" | "catalog" | "releases"; label: string }[] = [
-  { id: "faq", label: "FAQ" },
-  { id: "doc", label: "Tài liệu" },
-  { id: "catalog", label: "Catalog" },
-  { id: "releases", label: "Phiên bản" },
-];
-
 export function KnowledgePage({ canManage }: { canManage: boolean }) {
+  const { t } = useI18n();
+  const tabs: { id: "faq" | "doc" | "catalog" | "releases"; label: string }[] = [
+    { id: "faq", label: t.knowledge.tabFaq },
+    { id: "doc", label: t.knowledge.tabDoc },
+    { id: "catalog", label: t.knowledge.tabCatalog },
+    { id: "releases", label: t.knowledge.tabReleases },
+  ];
   const [tab, setTab] = useState<"faq" | "doc" | "catalog" | "releases">("faq");
   const [draftSeed, setDraftSeed] = useState<GapDraftSeed | null>(null);
   const handleWriteGap = (topic: string) => {
@@ -699,22 +700,22 @@ export function KnowledgePage({ canManage }: { canManage: boolean }) {
   };
   return (
     <div className="admin-page">
-      <h1>Kiến thức</h1>
-      {!canManage && <p className="muted">Bạn chỉ có quyền xem.</p>}
+      <h1>{t.knowledge.title}</h1>
+      {!canManage && <p className="muted">{t.common.viewOnly}</p>}
       <QuickOnboardingCard canManage={canManage} />
       <StarterPacksCard canManage={canManage} onApplied={() => setTab("faq")} />
       <CoverageCard canManage={canManage} onWrite={handleWriteGap} />
       <div role="tablist" className="tabs">
-        {TABS.map((t) => (
+        {tabs.map((item) => (
           <button
-            key={t.id}
+            key={item.id}
             type="button"
             role="tab"
-            aria-selected={tab === t.id}
-            className={tab === t.id ? "active" : ""}
-            onClick={() => setTab(t.id)}
+            aria-selected={tab === item.id}
+            className={tab === item.id ? "active" : ""}
+            onClick={() => setTab(item.id)}
           >
-            {t.label}
+            {item.label}
           </button>
         ))}
       </div>

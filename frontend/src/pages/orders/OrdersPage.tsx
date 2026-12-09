@@ -10,6 +10,7 @@ import {
 } from "../../entities/order/api";
 import { validateOrderPatch, type OrderEditFormValues } from "../../entities/order/form";
 import { ApiError } from "../../shared/api/client";
+import { useI18n } from "../../shared/i18n";
 import { OrderFlowTab } from "./OrderFlowTab";
 
 const VND = new Intl.NumberFormat("vi-VN");
@@ -209,12 +210,13 @@ function Card({ o, open, onToggle }: { o: OrderRequest; open: boolean; onToggle:
 
 /** "Đơn chờ xác nhận" & cấu hình quy trình đặt hàng (thiết kế 03 §4–§5). */
 export function OrdersPage({ canManage = false }: { canManage?: boolean }) {
+  const { t } = useI18n();
   const [tab, setTab] = useState<"requests" | "flow">("requests");
   const list = useOrderRequests();
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="admin-page">
-      <h1>Đơn hàng</h1>
+      <h1>{t.orders.title}</h1>
       <div role="tablist" className="tabs">
         <button
           type="button"
@@ -223,7 +225,7 @@ export function OrdersPage({ canManage = false }: { canManage?: boolean }) {
           className={tab === "requests" ? "active" : ""}
           onClick={() => setTab("requests")}
         >
-          Đơn chờ xác nhận
+          {t.orders.tabRequests}
         </button>
         <button
           type="button"
@@ -232,7 +234,7 @@ export function OrdersPage({ canManage = false }: { canManage?: boolean }) {
           className={tab === "flow" ? "active" : ""}
           onClick={() => setTab("flow")}
         >
-          Quy trình đặt hàng
+          {t.orders.tabFlow}
         </button>
       </div>
       <div role="tabpanel">
@@ -240,13 +242,13 @@ export function OrdersPage({ canManage = false }: { canManage?: boolean }) {
           <OrderFlowTab canManage={canManage} />
         ) : (
           <>
-            {list.isPending && <p className="state">Đang tải…</p>}
+            {list.isPending && <p className="state">{t.common.loading}</p>}
             {list.isError && (
               <p className="error" role="alert">
-                Không tải được danh sách.
+                {t.orders.loadError}
               </p>
             )}
-            {list.data && list.data.items.length === 0 && <p className="muted">Chưa có phiếu đặt hàng nào.</p>}
+            {list.data && list.data.items.length === 0 && <p className="muted">{t.orders.empty}</p>}
             <ul className="plain stack">
               {list.data?.items.map((o) => (
                 <li key={o.id}>
