@@ -10,6 +10,7 @@ from app.modules.identity.infrastructure import localization as loc_repo
 from app.modules.identity.presentation.http.auth import Csrf, CurrentStaff
 from app.shared.domain.localization import (
     available_locales_payload,
+    missing_autopilot_locale_evals,
     validate_tenant_localization,
 )
 from app.shared.presentation.http_errors import ApiError
@@ -83,6 +84,27 @@ async def update_tenant_localization(
             )
         except ValueError as exc:
             raise ApiError(422, "invalid_request", str(exc)) from exc
+
+        newly_enabled = [
+            loc
+            for loc in validated.autopilot_locales
+            if loc not in set(cur.autopilot_locales) and loc != validated.default_locale
+        ]
+        if newly_enabled:
+            eval_counts = await loc_repo.active_eval_case_counts_by_locale(s, actor.tenant_id)
+            missing_evals = missing_autopilot_locale_evals(
+                cur.autopilot_locales,
+                validated.autopilot_locales,
+                default_locale=validated.default_locale,
+                eval_counts_by_locale=eval_counts,
+            )
+            if missing_evals:
+                joined = ", ".join(missing_evals)
+                raise ApiError(
+                    422,
+                    "locale_eval_required",
+                    f"Cannot enable autopilot for locale(s) without active eval coverage: {joined}",
+                )
 
         await loc_repo.save_tenant_localization(s, actor.tenant_id, validated)
 

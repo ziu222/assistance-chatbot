@@ -20,14 +20,18 @@ class SnapshotItem:
     first: str  # question | title
     second: str  # answer | body
     topics: tuple[str, ...] | None = None
+    locale: str = "vi"
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "id": self.id,
             "first": self.first,
             "second": self.second,
             "topics": list(self.topics) if self.topics is not None else None,
         }
+        if self.locale != "vi":
+            out["locale"] = self.locale
+        return out
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "SnapshotItem":
@@ -37,6 +41,7 @@ class SnapshotItem:
             first=str(data["first"]),
             second=str(data["second"]),
             topics=tuple(raw_topics) if raw_topics is not None else None,
+            locale=str(data.get("locale") or "vi"),
         )
 
 
@@ -83,13 +88,55 @@ def build_snapshot(faqs: Iterable[SnapshotItem], docs: Iterable[SnapshotItem]) -
     )
 
 
-def render_knowledge(snapshot: KnowledgeSnapshot) -> RenderedKnowledge:
-    """Dựng khối `<knowledge>` và `knowledge_hash` từ ảnh chụp bản phát hành."""
-    parts = [f'<faq id="{e.id}">\nQ: {e.first}\nA: {e.second}\n</faq>' for e in snapshot.faqs]
-    parts += [
-        f'<doc id="{e.id}" title="{escape(e.first)}">\n{e.second}\n</doc>' for e in snapshot.docs
-    ]
+def filter_snapshot_by_locale(
+    snapshot: KnowledgeSnapshot,
+    locale: str,
+    *,
+    fallback_locale: str | None = None,
+) -> KnowledgeSnapshot:
+    """Lọc ảnh chụp theo `locale`; nếu rỗng và có `fallback_locale` thì rơi về `fallback_locale`."""
+    faqs = tuple(e for e in snapshot.faqs if e.locale == locale)
+    docs = tuple(e for e in snapshot.docs if e.locale == locale)
+    if (faqs or docs) or not fallback_locale or fallback_locale == locale:
+        return KnowledgeSnapshot(faqs=faqs, docs=docs)
+    return KnowledgeSnapshot(
+        faqs=tuple(e for e in snapshot.faqs if e.locale == fallback_locale),
+        docs=tuple(e for e in snapshot.docs if e.locale == fallback_locale),
+    )
+
+
+def render_knowledge(
+    snapshot: KnowledgeSnapshot, *, default_locale: str = "vi"
+) -> RenderedKnowledge:
+    """Dựng khối `<knowledge>` và `knowledge_hash` xác định (giữ 1 prefix cache/release, ADR-0028).
+
+    Khi mọi mục đều thuộc `default_locale`, định dạng giữ nguyên 100% tương thích ngược.
+    Khi có mục đa ngôn ngữ, nhóm `default_locale` lên trước rồi các locale khác theo `(locale, id)`
+    và gắn thuộc tính `locale="..."` trên mục khác `default_locale`.
+    """
     entries = [*snapshot.faqs, *snapshot.docs]
+    multi_locale = any(e.locale != default_locale for e in entries)
+
+    def _order(items: tuple[SnapshotItem, ...]) -> list[SnapshotItem]:
+        if not multi_locale:
+            return list(items)
+        return sorted(items, key=lambda e: (0 if e.locale == default_locale else 1, e.locale, e.id))
+
+    def _loc_attr(e: SnapshotItem) -> str:
+        return (
+            f' locale="{escape(e.locale)}"' if multi_locale and e.locale != default_locale else ""
+        )
+
+    faqs_ordered = _order(snapshot.faqs)
+    docs_ordered = _order(snapshot.docs)
+    parts = [
+        f'<faq id="{e.id}"{_loc_attr(e)}>\nQ: {e.first}\nA: {e.second}\n</faq>'
+        for e in faqs_ordered
+    ]
+    parts += [
+        f'<doc id="{e.id}" title="{escape(e.first)}"{_loc_attr(e)}>\n{e.second}\n</doc>'
+        for e in docs_ordered
+    ]
     gap = missing_line(
         covered(
             effective_topics(
