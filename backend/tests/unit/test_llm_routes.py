@@ -48,8 +48,11 @@ def test_shipped_routes_are_valid_priced_and_have_a_backup():
         providers = [t.provider for t in routes[name]]
         assert providers[0] == "anthropic"  # đích chính (ADR-0015)
         assert "openai" in providers[1:]  # luôn có dự phòng khác nhà cung cấp
+    assert routes["classify"][0] == Target(
+        "anthropic", "claude-haiku-5-5", max_tokens=1024, effort=None, timeout_s=30.0
+    )
     assert routes["draft"][0] == Target(
-        "anthropic", "claude-sonnet-5", max_tokens=4096, effort="medium", timeout_s=30.0
+        "anthropic", "claude-sonnet-5", max_tokens=4096, effort="low", timeout_s=30.0
     )
 
 

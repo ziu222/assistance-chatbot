@@ -3,7 +3,7 @@
 Không đưa thời gian hiện tại hay ID ngẫu nhiên vào các khối này: làm vậy phá prompt cache.
 """
 
-PROMPT_VERSION = "2026-11-30.1"
+PROMPT_VERSION = "2026-12-09.1"
 
 SAFETY = """\
 Quy tắc bất biến:
@@ -26,7 +26,8 @@ Ngoài ra đánh giá:
 khiếu nại, đền bù), false nếu là câu hỏi thông tin thông thường."""
 
 DRAFT = """\
-Nhiệm vụ: soạn bản nháp trả lời ngắn gọn bằng tiếng Việt cho các tin MỚI của khách. \
+Nhiệm vụ: soạn bản nháp trả lời ngắn gọn (tối đa 800 ký tự, không để rỗng) cho các tin MỚI \
+của khách. \
 Trong "sources" chỉ liệt kê id của FAQ/tài liệu trong <knowledge> hoặc sản phẩm đã tra bằng tool \
 mà câu trả lời thật sự dựa vào. Cần thông tin về sản phẩm thì gọi tool trước, không đoán.
 Khi needs_human=true, chọn "reason" theo thứ tự ưu tiên, lấy mục đầu tiên đúng:

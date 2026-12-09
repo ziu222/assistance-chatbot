@@ -721,7 +721,7 @@ async def _eval_offline_task(
         elif llm is not None and tpl is not None:
             steps.append(StepTiming("rule", "router", "no_match", 0))
             transcript = "\n".join(f"Khách: {x}" for x in non_empty)
-            deadline = time.monotonic() + 30.0
+            deadline = time.monotonic() + 45.0
             try:
                 t_c0 = time.perf_counter()
                 c_res = await llm.complete(
@@ -787,28 +787,29 @@ async def _eval_offline_task(
                     served.append(f"{d_res.served_by.provider}:{d_res.served_by.model}")
                     if isinstance(d_res.parsed, DraftOut):
                         out_obj = d_res.parsed
-                        draft_text = out_obj.reply.strip()
+                        draft_text = out_obj.reply.strip() or None
                         draft_needs_human = out_obj.needs_human
                         draft_reason = out_obj.reason
-                        problems = validate_draft(
-                            out_obj,
-                            valid_sources=valid_sources,
-                            known_amounts=extract_amounts(k_block, currency="VND"),
-                            known_urls=frozenset(),
-                            currency="VND",
-                            locale=loc_dec.locale,
-                        )
-                        validate_problems = problems
-                        grounded = not problems
-                        steps.append(
-                            StepTiming(
-                                "validate",
-                                "draft",
-                                "ok" if grounded else "ungrounded",
-                                0,
-                                {"problems": problems},
+                        if draft_text is not None or not draft_needs_human:
+                            problems = validate_draft(
+                                out_obj,
+                                valid_sources=valid_sources,
+                                known_amounts=extract_amounts(k_block, currency="VND"),
+                                known_urls=frozenset(),
+                                currency="VND",
+                                locale=loc_dec.locale,
                             )
-                        )
+                            validate_problems = problems
+                            grounded = not problems
+                            steps.append(
+                                StepTiming(
+                                    "validate",
+                                    "draft",
+                                    "ok" if grounded else "ungrounded",
+                                    0,
+                                    {"problems": problems},
+                                )
+                            )
                         if draft_needs_human:
                             run_status = "handoff_suggested"
             except Exception as exc:
