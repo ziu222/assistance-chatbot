@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-09
+
+### Added
+- **4-Pillar Pipeline Evaluation Suite & CI SLA Gate:** `backend/evals/pipeline/` (`metrics.py`, `default_sla.json`, `public_datasets.py`) and `run_pipeline_eval.py` measuring Data & ETL quality, Model & Output quality (11 dimensions + Wilson 95% CI), System & Operations (stage/step latencies, throughput, reliability), and Cost & Resource efficiency (tokens, prompt cache hit rate), with HuggingFace Bitext Customer Support adapter, `--offline-pipeline`, `--live-llm`, `--model` override, and PostgreSQL 17 CI SLA gating (#186, #187, #188).
+- **Step 6 Completion (Phase 2):**
+  - End-to-end `widget_hint` persistence (`VisitorClaims` `"loc"` claim → `NormalizedChannelEvent` → `ConversationRepository.add_if_no_open`), `INBOUND_LOCALE` metric moved to `PolicyStage._apply`, and `run_eval.py` locale/currency seeding (#185).
+  - Cache-preserving Knowledge & FAQ `locale` metadata, grouping, and `filter_snapshot_by_locale()` helper (#190).
+  - `PATCH /api/v1/tenant/localization` Eval Gate (`422 locale_eval_required`) requiring active `eval_cases` coverage before enabling new non-default locales in `autopilot_locales` (#190).
+  - Expanded Admin SPA i18n (`vi`/`en`/`ja`) across Inbox controls and all 7 secondary Admin pages (`AgentPage`, `ChannelsPage`, `KnowledgePage`, `OrdersPage`, `ShadowPage`, `LearningPage`, `TracePage`) with locale-aware `formatTime()` (#185, #191).
+- **Pipeline Optimization Benchmark Report:** Before/After 4-pillar metrics and CV summary in `docs/reports/2026-12-09-pipeline-optimization-report.md` (#189).
+
+### Changed
+- **LLM Model Tiering & Concise Drafts (Phase 1):** Routed `routes.classify` to `claude-haiku-5-5` (fallback `claude-sonnet-5` + `gpt-4.1-mini`), lowered `routes.draft` reasoning effort to `low`, tightened concise draft guidance (`PROMPT_VERSION = 2026-12-09.1`), and added 20 pure multi-word English customer-support markers to `en.toml` (-58.2% `classify` p95 latency, -34.8% output tokens, -34.4% per-run cost, -9.0 pp Bitext EN fallback with 0% VI regression) (#189).
+- Added `claude-sonnet-4-6` and `claude-haiku-4-5` entries to `pricing.py` (#188).
+
 ## [1.2.0] - 2026-12-09
 
 ### Added
