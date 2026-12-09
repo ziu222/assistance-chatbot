@@ -18,6 +18,10 @@ export const jaMessages: TranslationSchema = {
     reconnecting: "再接続中…",
     logout: "ログアウト",
     uiLanguage: "表示言語",
+    toggleTheme: "ライト/ダーク切替",
+    groupOperations: "運用",
+    groupAi: "AI・品質",
+    groupConfig: "設定",
   },
   inbox: {
     localeAuto: "自動",

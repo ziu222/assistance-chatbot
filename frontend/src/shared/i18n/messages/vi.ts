@@ -16,6 +16,10 @@ export const viMessages = {
     reconnecting: "Đang kết nối lại…",
     logout: "Đăng xuất",
     uiLanguage: "Ngôn ngữ giao diện",
+    toggleTheme: "Đổi giao diện sáng/tối",
+    groupOperations: "Vận hành",
+    groupAi: "AI & Chất lượng",
+    groupConfig: "Cấu hình",
   },
   inbox: {
     localeAuto: "Tự động",
