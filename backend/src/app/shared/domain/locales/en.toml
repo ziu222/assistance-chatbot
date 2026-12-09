@@ -61,6 +61,12 @@ markers = [
   "discount",
   "buy",
   "purchase",
+  "exchange",
+  "how many",
+  "item",
+  "invoice",
+  "instructions",
+  "confirm",
   "hello",
   "thanks",
 ]

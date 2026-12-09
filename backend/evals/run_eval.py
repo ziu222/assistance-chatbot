@@ -684,6 +684,10 @@ async def main() -> int:
         "--shops",
         help="chỉ chạy các shop liệt kê (phân tách bằng dấu phẩy), vd 'beauty_mh,fashion_ot'",
     )
+    ap.add_argument(
+        "--locale",
+        help="chỉ chạy các ca theo ngôn ngữ (vd 'vi', 'en', 'ja')",
+    )
     ap.add_argument("--baseline", help="file baseline.json để so sánh chặn hồi quy")
     ap.add_argument(
         "--max-drop",
@@ -724,6 +728,9 @@ async def main() -> int:
     engine = create_async_engine(url)
     factory = create_session_factory(engine)
     all_tasks = json.loads((SIM / "tasks.json").read_text(encoding="utf-8"))
+    if args.locale:
+        want_locale = args.locale.strip().lower()
+        all_tasks = [t for t in all_tasks if t.get("locale", "vi") == want_locale]
     all_tasks = filter_tasks_by_split(all_tasks, args.split, args.holdout_ratio)
     if args.categories:
         wanted_cats = {x.strip() for x in args.categories.split(",") if x.strip()}
