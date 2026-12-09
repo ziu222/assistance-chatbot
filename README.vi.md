@@ -20,21 +20,33 @@
 
 <p align="center">
   <strong>Nền tảng trợ lý AI chăm sóc khách hàng &amp; chốt đơn đa kênh có con người kiểm soát (Human-in-the-Loop).</strong><br/>
-  Khách hàng nhắn tin qua Widget nhúng Shadow DOM, trang chat độc lập (<code>/c/{key}</code>), Facebook Messenger hoặc Zalo OA; nhân viên trả lời trên một Hộp thư duy nhất; AI kiếm quyền tự động từng bước qua thang đo tin cậy.
+  Widget Shadow DOM cô lập, trang chat độc lập <code>/c/{key}</code>, Facebook Messenger &amp; Zalo OA — gom về một Hộp thư duy nhất, AI kiếm quyền tự động từng bước.
 </p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Thiết kế cho An toàn</strong>
+      <ul>
+        <li><strong>Runtime chỉ viết nháp:</strong> <code>agent_runtime</code> bị khóa bởi AST test, cấm import <code>outbound</code> hay ghi <code>messages</code>.</li>
+        <li><strong>Cổng gửi Fail-Closed:</strong> mọi tin tự động qua kiểm tra xác định; nháp bị chặn rơi về Learning.</li>
+        <li><strong>Không bịa tiền tệ:</strong> chuẩn ISO-4217 đơn vị nhỏ nhất + <code>convert_currency="false"</code>.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Thiết kế cho Vận hành</strong>
+      <ul>
+        <li><strong>Thang tin cậy 4 bước:</strong> Manual → Shadow → Learning → Autopilot theo từng intent.</li>
+        <li><strong>Đa ngôn ngữ sẵn sàng:</strong> gói khai báo <code>LocalePack</code> (<code>vi</code>, <code>en</code>, <code>ja</code>) giữ 100% Prompt Cache.</li>
+        <li><strong>Triển khai linh hoạt:</strong> Docker Compose + Prometheus/Grafana, Demo $0/tháng, hoặc AWS Terraform.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## Thang tin cậy: Manual → Shadow → Learning → Autopilot
-
-Atlas không bao giờ thả LLM tự trả lời khách ngay từ ngày đầu. Mỗi cửa hàng đi qua 4 chế độ rõ ràng và chỉ bật **Autopilot theo từng ý định (intent)** đã được chứng minh chất lượng:
-
-| Chế độ | Trải nghiệm khách hàng | AI thực hiện | Cách đo lường chất lượng |
-|---|---|---|---|
-| **Manual** | Nhân viên trả lời trực tiếp 100% | Đứng ngoài hội thoại | Dữ liệu nền câu trả lời thật của nhân viên |
-| **Shadow** | Nhân viên trả lời trực tiếp 100% | Viết nháp ngầm phía sau (không hiện lên Inbox) | LLM Judge đã hiệu chuẩn chấm từng cặp `(nháp AI, câu trả lời thật)` |
-| **Learning** | Nhân viên gửi phản hồi từ Inbox | Hiện bản nháp để nhân viên dùng, sửa hoặc bỏ qua | Chỉnh sửa của nhân viên trở thành ứng viên tri thức phát hành qua cổng eval |
-| **Autopilot** | Bot tự trả lời **chỉ** ở các intent đã đạt chuẩn | Mọi câu trả lời đi qua **cổng gửi 13 quy tắc fail-closed** | Giám sát sau gửi (nhân viên sửa, phản hồi tiêu cực 24h, lệch giá) tự động hạ cấp về Learning |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/trust-ladder-dark.png">
@@ -44,11 +56,35 @@ Atlas không bao giờ thả LLM tự trả lời khách ngay từ ngày đầu.
 
 > Sơ đồ tương tác: [docs/diagrams/trust-ladder.html](docs/diagrams/trust-ladder.html)
 
+| Chế độ | Trải nghiệm khách hàng | Vai trò AI | Cổng kiểm soát chất lượng |
+|---|---|---|---|
+| **Manual** | Nhân viên trả lời trực tiếp 100% | Đứng ngoài hội thoại | Dữ liệu nền câu trả lời thật của nhân viên |
+| **Shadow** | Nhân viên trả lời trực tiếp 100% | Viết nháp ngầm (không hiện lên Inbox) | LLM Judge hiệu chuẩn chấm cặp `(nháp AI, câu thật)` |
+| **Learning** | Nhân viên gửi phản hồi từ Inbox | Hiện nháp để dùng, sửa hoặc bỏ qua | Chỉnh sửa thành ứng viên tri thức phát hành qua cổng eval |
+| **Autopilot** | Bot tự trả lời **chỉ** ở intent đạt chuẩn | Đi qua cổng gửi Fail-Closed | Giám sát sau gửi tự hạ cấp intent lỗi về Learning |
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Điều kiện bật Autopilot &amp; Chống trôi cấu hình</strong>
+      <ul>
+        <li><strong>Readiness gate:</strong> ≥ 30 cặp Shadow ngầm trên model chính, judge đã hiệu chuẩn, ≥ 85% đạt chuẩn, ≤ 2% sai, 0 xung đột giá/chính sách.</li>
+        <li><strong>Bảo vệ lệch cấu hình:</strong> đổi template, prompt hoặc model route tự động chặn bằng <code>config_changed</code> tới khi kiểm chứng lại.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Phát hành Tri thức &amp; Học Quy trình Đơn</strong>
+      <ul>
+        <li><strong>Cổng eval tri thức:</strong> chặn bản phát hành Learning gây tụt điểm; chủ shop sửa tay tự hạ cấp riêng intent bị ảnh hưởng (<code>eval_regressed</code>).</li>
+        <li><strong>Gợi ý trường đơn hàng:</strong> <code>filled_fields</code> từ đơn xác nhận tạo gợi ý để chủ shop duyệt thành bản <code>OrderFlow</code> mới.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
 ---
 
 ## Kiến trúc hệ thống
-
-Atlas được xây dựng theo kiến trúc **FastAPI Modular Monolith (Clean Architecture 4 tầng)** trên **PostgreSQL 17 (`pgvector`)** và **Redis**, với ranh giới phụ thuộc giữa `domain / application / infrastructure / presentation` được kiểm tra tự động bằng AST unit test ([`backend/tests/unit/test_architecture.py`](backend/tests/unit/test_architecture.py)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/atlas-architecture-dark.png">
@@ -58,44 +94,55 @@ Atlas được xây dựng theo kiến trúc **FastAPI Modular Monolith (Clean A
 
 > Sơ đồ tương tác: [docs/diagrams/atlas-architecture.html](docs/diagrams/atlas-architecture.html)
 
-### Các cam kết kiến trúc cốt lõi
-- **Thu nhận tin nhắn đúng 1 lần & Transactional Outbox:** Chống trùng tin nhắn bằng unique index, cấp số thứ tự `sequence` liên tục dưới khóa dòng cùng transaction với bản ghi outbox — [ADR-0013](docs/adr/0013-idempotency-sequence-outbox.md).
-- **Cô lập đa tenant chặt chẽ phía server:** Khóa ngoại tổng hợp `(tenant_id, id)` và PostgreSQL Row-Level Security (RLS) — [ADR-0014](docs/adr/0014-tenant-context-customer-identity.md).
-- **Widget nhúng cô lập & trang chat độc lập:** `loader.js` (`≈ 2.1 kB` gzip, ngân sách phát hành `4 kB`) chạy trong closed Shadow DOM, iframe `/w/{key}` dùng Bearer JWT (không qua `postMessage`), CSP `frame-ancestors` động (hỗ trợ wildcard một cấp opt-in + tín hiệu nhúng thụ động không SSRF), và trang chat độc lập `/c/{key}` (`frame-ancestors 'none'`) — [ADR-0017](docs/adr/0017-widget-iframe-token-origin.md).
-- **Đa kênh hợp nhất:** Gom Webchat, Facebook Messenger và Zalo OA về chung `NormalizedChannelEvent` & `outbound_deliveries`, xác minh chữ ký webhook HMAC, mã hóa credentials bằng Fernet — [ADR-0036](docs/adr/0036-unified-multichannel-inbox.md).
-- **Xóa dữ liệu cá nhân khách (PII erasure):** Một thao tác của nhân viên (`POST /api/v1/customers/{id}/erase-pii`, có CSRF) ẩn danh khách, định danh kênh và liên kết khách, đóng hội thoại, xóa nội dung tin nhắn, tóm tắt handoff và thông tin khách trong phiếu đặt hàng trong một transaction lọc theo tenant.
-- **Học quy trình đặt hàng:** Đơn đã xác nhận ghi lại các trường khách thực sự điền (`filled_fields`); inbox gợi ý thêm/bớt trường bắt buộc khi đủ mẫu, chủ shop duyệt thì phát hành bản `OrderFlow` mới có phiên bản.
-- **Model không lưu trạng thái, tri thức bền vững trong DB:** Giá, tồn kho và chính sách sống trong các bản phát hành PostgreSQL có kiểm soát phiên bản; tự động failover giữa Anthropic và OpenAI — [ADR-0015](docs/adr/0015-llm-provider-abstraction-and-failover.md), [ADR-0030](docs/adr/0030-stateless-model-durable-knowledge.md).
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Đảm bảo Dữ liệu &amp; Cô lập</strong>
+      <ul>
+        <li><strong>Thu nhận đúng 1 lần &amp; Outbox:</strong> unique index + <code>sequence</code> liên tục dưới khóa dòng (<a href="docs/adr/0013-idempotency-sequence-outbox.md">ADR-0013</a>).</li>
+        <li><strong>Cô lập đa tenant chặt chẽ:</strong> khóa ngoại tổng hợp <code>(tenant_id, id)</code> &amp; PostgreSQL RLS (<a href="docs/adr/0014-tenant-context-customer-identity.md">ADR-0014</a>).</li>
+        <li><strong>Xóa dữ liệu cá nhân (PII):</strong> một thao tác có CSRF ẩn danh khách, liên kết kênh, tin nhắn và đơn hàng trong 1 transaction.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Kênh, Realtime &amp; LLM Failover</strong>
+      <ul>
+        <li><strong>Widget cô lập:</strong> Shadow DOM <code>loader.js</code> (≈ 2.3 kB gzip), Bearer JWT, CSP <code>frame-ancestors</code> động, trang <code>/c/{key}</code> (<a href="docs/adr/0017-widget-iframe-token-origin.md">ADR-0017</a>).</li>
+        <li><strong>SSE chỉ phát tín hiệu:</strong> Outbox relay (<code>SKIP LOCKED</code>) → Redis pub/sub → SSE (<a href="docs/adr/0018-realtime-sse-signals.md">ADR-0018</a>).</li>
+        <li><strong>Model phi trạng thái:</strong> tri thức lưu PostgreSQL + failover Anthropic/OpenAI (<a href="docs/adr/0015-llm-provider-abstraction-and-failover.md">ADR-0015</a>, <a href="docs/adr/0030-stateless-model-durable-knowledge.md">ADR-0030</a>).</li>
+      </ul>
+    </td>
+  </tr>
+</table>
 
-### Ranh giới module
+<details>
+<summary><strong>Xem sơ đồ Ranh giới Module &amp; Luồng Đa Kênh Hợp Nhất</strong></summary>
 
-Test AST trong `backend/tests/unit/test_architecture.py` làm hỏng build nếu `agent_runtime` import module phía gửi tin hoặc ghi `messages`, nếu module nào ngoài `outbound` ghi `messages` bằng SQL thô, nếu file nào ngoài `outbound/ai_reply.py` ghi tin bot, hoặc nếu tầng `domain/` import thư viện I/O.
+<br/>
+
+Test AST trong `backend/tests/unit/test_architecture.py` bảo vệ ranh giới Clean Architecture (chỉ `outbound` ghi tin bot/hệ thống vào `messages`; tầng `domain/` không import I/O).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/module-boundaries-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/module-boundaries-light.png">
-  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/module-boundaries-light.png" width="100%" alt="Atlas module boundaries: integration and inbox write customer and staff messages through conversation; only outbound writes bot and system messages; agent_runtime is fenced to draft-only agent_drafts; domain layers stay free of I/O.">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/module-boundaries-light.png" width="100%" alt="Sơ đồ ranh giới module Atlas">
 </picture>
 
 > Light: [docs/diagrams/module-boundaries.html](docs/diagrams/module-boundaries.html) · Dark: [docs/diagrams/module-boundaries-dark.html](docs/diagrams/module-boundaries-dark.html)
 
-### Luồng đa kênh hợp nhất
-
-Mỗi kênh là một adapter hai chiều: webhook vào được xác minh chữ ký, chống trùng và chuẩn hóa thành `NormalizedChannelEvent`; tin trả lời đi ra qua `outbound_deliveries` sau khi send gate kiểm `ChannelCapabilities` của từng kênh — [ADR-0036](docs/adr/0036-unified-multichannel-inbox.md).
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/multichannel-flow-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/multichannel-flow-light.png">
-  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/multichannel-flow-light.png" width="100%" alt="Atlas multi-channel flow: Webchat, Messenger and Zalo OA pass verified channel adapters into ReceiveInboundMessage, PostgreSQL and the outbox relay to the unified inbox; DeliveryWorker sends replies back through each provider API.">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/multichannel-flow-light.png" width="100%" alt="Sơ đồ luồng đa kênh Atlas">
 </picture>
 
 > Light: [docs/diagrams/multichannel-flow.html](docs/diagrams/multichannel-flow.html) · Dark: [docs/diagrams/multichannel-flow-dark.html](docs/diagrams/multichannel-flow-dark.html)
 
+</details>
+
 ---
 
-## Đường ống kiểm soát Autopilot (13 quy tắc Fail-Closed)
-
-`AgentRunner` chỉ được phép **tạo bản nháp** (bị cấm import `outbound` ở tầng kiểm thử kiến trúc). Mọi tin nhắn tự động đều phải đi qua `outbound/domain/gate.py` gồm 13 quy tắc nối tiếp; nếu bất kỳ quy tắc nào chặn, bản nháp rơi về Hộp thư **Learning** cho nhân viên xử lý.
+## Đường ống kiểm soát Autopilot (Cổng gửi Fail-Closed)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/autopilot-pipeline-dark.png">
@@ -105,81 +152,190 @@ Mỗi kênh là một adapter hai chiều: webhook vào được xác minh chữ
 
 > Sơ đồ tương tác: [docs/diagrams/autopilot-pipeline.html](docs/diagrams/autopilot-pipeline.html)
 
-
-### Ai trả lời một lượt tin nhắn vào
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/inbound-turn-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/inbound-turn-light.png">
-  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/inbound-turn-light.png" width="100%" alt="Atlas inbound turn decision tree: staff replies when a human is handling or the agent is off, a ticket opens when the customer asks for a person, Shadow mode yields a scored draft, and in Learning mode the bot replies only when the intent is on autopilot and the send gate passes.">
-</picture>
-
-> Light: [docs/diagrams/inbound-turn.html](docs/diagrams/inbound-turn.html) · Dark: [docs/diagrams/inbound-turn-dark.html](docs/diagrams/inbound-turn-dark.html)
+<table>
+  <tr>
+    <td width="55%" valign="top">
+      <strong>Thứ tự kiểm tra cổng gửi (<code>outbound/domain/gate.py</code>)</strong>
+      <ol>
+        <li><code>kill_switch</code> — tenant tắt <code>ai_enabled</code> hoặc <code>auto_send</code></li>
+        <li><code>intent_not_enabled</code> — intent bị cấm hoặc chưa bật <code>autopilot</code></li>
+        <li><code>locale_pack_missing</code> / <code>locale_not_enabled</code> — ngôn ngữ chưa mở khóa</li>
+        <li><code>config_changed</code> — template, prompt hoặc model route bị thay đổi</li>
+        <li><code>model_not_primary</code> — nháp viết bởi model dự phòng (rơi về Learning)</li>
+        <li><code>not_grounded</code> — thiếu nguồn hoặc rớt kiểm tra <code>validate_draft</code></li>
+        <li><code>needs_human</code> — nháp yêu cầu chuyển nhân viên</li>
+        <li><code>order_flow</code> — hội thoại đang thu thập phiếu đặt hàng</li>
+        <li><code>product_mismatch</code> — khách hỏi đúng SKU nhưng nháp không trích nguồn</li>
+        <li><code>handling</code> — hội thoại không còn ở trạng thái <code>bot</code> / <code>open</code></li>
+        <li><code>stale</code> — có tin mới hơn (kiểm lại dưới khóa <code>FOR UPDATE</code>)</li>
+        <li><code>bot_streak</code> — ≥ 3 tin bot liên tiếp chưa có khách trả lời</li>
+        <li><code>channel</code> / <code>catalog_stale</code> — cửa sổ kênh, hạn mức hoặc sync cũ</li>
+      </ol>
+    </td>
+    <td width="45%" valign="top">
+      <strong>Tín hiệu tự hạ cấp sau khi gửi</strong>
+      <ul>
+        <li>Nhân viên sửa/đính chính trong 10 phút sau tin bot</li>
+        <li>Khách phản ứng tiêu cực trong 24 giờ</li>
+        <li>Chủ shop/nhân viên gắn nhãn sai trực tiếp ở Inbox</li>
+        <li>Xung đột số tiền đa tiền tệ với catalog/tri thức</li>
+      </ul>
+      <details>
+        <summary><strong>Cây quyết định ai trả lời lượt tin vào</strong></summary>
+        <br/>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/inbound-turn-dark.png">
+          <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/inbound-turn-light.png">
+          <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/inbound-turn-light.png" width="100%" alt="Cây quyết định lượt tin vào">
+        </picture>
+      </details>
+    </td>
+  </tr>
+</table>
 
 ---
 
-## Quy trình đặt hàng & vòng học
+## Đa ngôn ngữ, Đa tiền tệ & Hạ tầng chịu lỗi
 
-Khi khách muốn mua, bot tra kho và giá, điền phiếu đặt hàng có cấu trúc, mỗi lượt hỏi một trường còn thiếu, rồi giao phiếu đủ thông tin cho nhân viên; bot không bao giờ nói đơn đã được đặt. Đơn đã xác nhận sinh gợi ý thêm/bớt trường (cửa sổ 7 ngày, ≥ 5 đơn, tỉ lệ ≥ 60%), chủ shop duyệt thì phát hành bản `OrderFlow` mới có phiên bản — [ADR-0035](docs/adr/0035-order-flow-and-order-requests.md), [thiết kế 03](docs/design/03-order-flow-and-unified-inbox.md).
+<p align="center">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/section-multilingual.webp" width="100%" alt="Banner kiến trúc Đa ngôn ngữ & Đa tiền tệ của Atlas.">
+</p>
+
+> Đặc tả thiết kế: [07 — Đa ngôn ngữ & Toàn cầu hóa](docs/design/07-multilingual-and-globalization.md) · Quyết định kiến trúc: [ADR-0040](docs/adr/0040-multilingual-locale-packs-and-currency.md)
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong><code>LocalePack</code> khai báo &amp; Tiền tệ ISO-4217</strong>
+      <ul>
+        <li><strong>Lõi không rẽ nhánh ngôn ngữ:</strong> rule, cụm từ handoff, <code>order_claim_patterns</code> và nhãn đơn hàng nạp từ TOML bất biến (<code>vi</code>, <code>en</code>, <code>ja</code>).</li>
+        <li><strong>Nhận diện chống nhấp nháy:</strong> kiểm đa chữ viết (<code>&lt; 0.5 ms</code>), giữ nguyên ngữ cảnh với câu ngắn (<code>"OK"</code>, <code>"XL"</code>, SKU), tôn trọng <code>staff_override</code>.</li>
+        <li><strong>Đa tiền tệ &amp; E.164:</strong> tách chính xác đơn vị nhỏ nhất cho <code>VND</code>, <code>USD</code>, <code>EUR</code>, <code>JPY</code>, <code>THB</code>, <code>SGD</code> và SĐT quốc tế.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Giữ nguyên Prompt Cache &amp; Giao diện i18n</strong>
+      <ul>
+        <li><strong>Bảo toàn 100% prefix cache:</strong> giữ cố định <code>SAFETY + DRAFT + &lt;knowledge&gt;</code>; gắn <code>&lt;reply_policy convert_currency="false"&gt;</code> ở phần đuôi động.</li>
+        <li><strong>Tìm kiếm xuyên ngôn ngữ:</strong> <code>search_products(query, catalog_query)</code> hợp nhất truy vấn gốc &amp; bản dịch trên <code>pg_trgm</code>.</li>
+        <li><strong>Widget &amp; Inbox i18n:</strong> <code>data-lang</code>, <code>AtlasChat.setLocale()</code> (nạp động <code>ja</code>), tầng <code>frontend/src/shared/i18n/</code>, ghim ngôn ngữ từng hội thoại.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Quy trình đặt hàng & Đánh giá AI (Evals)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/order-flow-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/order-flow-light.png">
-  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/order-flow-light.png" width="100%" alt="Atlas order flow: order intent, stock check, order request filled one field at a time, staff ticket when ready, staff confirmation, then field suggestions approved by the owner into a new OrderFlow release.">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/order-flow-light.png" width="100%" alt="Sơ đồ quy trình đặt hàng Atlas">
 </picture>
 
-> Light: [docs/diagrams/order-flow.html](docs/diagrams/order-flow.html) · Dark: [docs/diagrams/order-flow-dark.html](docs/diagrams/order-flow-dark.html)
-
----
-
-## Đánh giá AI & Bộ dữ liệu kiểm thử (Evals & Test Datasets)
-
-Xem tài liệu đầy đủ tại **[docs/evals/README.md](docs/evals/README.md)** và hướng dẫn chạy tại **[04 — Running Evals](docs/guides/04-running-evals.md)**:
+> Light: [docs/diagrams/order-flow.html](docs/diagrams/order-flow.html) · Dark: [docs/diagrams/order-flow-dark.html](docs/diagrams/order-flow-dark.html) · Cổng Evals: [docs/evals/README.md](docs/evals/README.md)
 
 | Bộ dữ liệu (`backend/evals/`) | Quy mô | Mục đích |
 |---|---|---|
-| **Sim-Shop Benchmark** (`sim_shop/tasks.json`) | **545 tasks** · **23 nhóm tình huống** | Đo grounding, chống bịa giá, tuân thủ chính sách, chống prompt injection, tiếng Việt khẩu ngữ, đa ý định, ca biên đặt hàng và độ chính xác handoff. |
-| **Cửa hàng giả lập đa ngành** (`sim_shop/shops/`) | **12 shop** · **4 ngành hàng** | Mỹ phẩm (`beauty_*`), Thời trang (`fashion_*`), Gia dụng (`home_*`), Công nghệ (`tech_*`) kèm `catalog.csv`, `faq.json`, `policy.md`, `orders.json`. |
-| **Chân dung khách hàng** (`sim_shop/personas.json`) | **8 personas** | Giả lập nhiều phong cách nhắn tin tiếng Việt thực tế. |
-| **Bộ vàng LLM Judge** (`judge/golden.json`) | **32 cặp gán nhãn** | Hiệu chuẩn độ đồng thuận của Shadow Judge với đánh giá của con người. |
-| **Brand Voice & Handoff Summary** | **8** + **12** ca kiểm thử | Đánh giá trợ lý viết nội dung theo giọng thương hiệu & tóm tắt ticket 3 dòng. |
-| **Cổng chặn hồi quy CI** (`baseline.json`) | Chạy trên mọi PR (`--fake`) | Kiểm tra Wilson 95% CI, kiểm định McNemar theo cặp (`compare_runs.py`), token/chi phí và độ trễ p95. |
+| **Sim-Shop Benchmark** (`sim_shop/tasks.json`) | **545+ ca** · **23 nhóm** | Đo grounding, chống bịa giá, chính sách, prompt injection, tiếng Việt khẩu ngữ, đa ý định, ca biên đặt hàng, hỗ trợ đa ngôn ngữ `en`/`ja` |
+| **Shop giả lập đa ngành** (`sim_shop/shops/`) | **12 shop** · **4 ngành** | Mỹ phẩm, Thời trang, Gia dụng, Công nghệ (`catalog.csv`, `faq.json`, `policy.md`, `orders.json`) |
+| **Judge & Authoring** | **32 cặp vàng** + **20 ca** | Hiệu chuẩn Shadow Judge + đánh giá Brand Voice & tóm tắt handoff 3 dòng |
+| **Cổng hồi quy CI** (`baseline.json`) | Mọi PR (`--fake`) | Wilson 95% CI, kiểm định McNemar theo cặp (`compare_runs.py`), ngân sách token & p95 latency |
 
 ---
 
 ## Cấu trúc thư mục & Chỉ mục tài liệu
 
-Bắt đầu từ **[Cổng Tài Liệu Tổng (docs/README.md)](docs/README.md)**:
+<p align="center">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/section-workspace.webp" width="100%" alt="Banner cấu trúc monorepo Atlas gồm backend, widget, frontend, e2e, deploy và docs.">
+</p>
 
-| Tầng tài liệu | Liên kết | Nội dung chính |
-|---|---|---|
-| **Design Specs** | [docs/design/README.md](docs/design/README.md) | 6 bản thiết kế chi tiết (`01` Webchat → `02` Agent → `03` Đơn hàng & Đa kênh → `04` Shadow → `05` Learning → `06` Autopilot) |
-| **Key ADRs** | [docs/adr/README.md](docs/adr/README.md) | 22 quyết định kiến trúc (`ADR-0008` – `ADR-0039`) phân thành 5 nhóm chủ đề |
-| **Hướng dẫn module hóa** | [docs/guides/README.md](docs/guides/README.md) | [01 Luồng E2E](docs/guides/01-test-pipeline.md) · [02 Dev Local](docs/guides/02-local-development.md) · [03 Tích hợp Kênh](docs/guides/03-channel-integrations.md) · [04 Chạy Evals](docs/guides/04-running-evals.md) · [05 Deploy & Release](docs/guides/05-deployment-and-release.md) |
-| **Evals & Datasets** | [docs/evals/README.md](docs/evals/README.md) | Phương pháp thống kê, bảng dữ liệu kiểm thử và 13 báo cáo eval |
-| **Hướng dẫn nhúng web** | [docs/embed/README.md](docs/embed/README.md) | WordPress, Haravan, Sapo, Shopify, Wix, Webflow, HTML/SPA |
-| **Vận hành & Triển khai** | [docs/ops/runbook.md](docs/ops/runbook.md) · [deploy/README.md](deploy/README.md) | [Live Demo $0/tháng](deploy/free-stack/README.md) · [AWS Terraform Blueprint](deploy/aws/README.md) · [Outbox Runbook](docs/runbooks/outbox.md) · [Chính sách bảo mật](SECURITY.md) · [Changelog](CHANGELOG.md) |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Các module chính</strong>
+      <table>
+        <tr><td><code>backend/</code></td><td>FastAPI Modular Monolith, Alembic, workers, unit &amp; Postgres test, eval harness</td></tr>
+        <tr><td><code>widget/</code></td><td>Shadow DOM <code>loader.js</code> (≈ 2.3 kB gzip) + React iframe (<code>/w/{key}</code>, <code>/c/{key}</code>)</td></tr>
+        <tr><td><code>frontend/</code></td><td>Admin Inbox SPA (React, TS, TanStack Query, FSD) + <code>vercel.json</code></td></tr>
+        <tr><td><code>e2e/</code></td><td>Playwright E2E (chat, trang độc lập, liên kết khách, xóa PII, XSS, SSE)</td></tr>
+        <tr><td><code>deploy/</code></td><td>Docker Compose + Observability, Live Demo $0, AWS Terraform</td></tr>
+        <tr><td><code>scripts/</code></td><td><code>bump_version.py</code>, <code>validate_tag.py</code>, đóng gói release</td></tr>
+      </table>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Chỉ mục tài liệu (<a href="docs/README.md">docs/README.md</a>)</strong>
+      <table>
+        <tr><td><strong>Design Specs</strong></td><td><a href="docs/design/README.md">Bước 1–6 (01 → 07)</a></td></tr>
+        <tr><td><strong>ADRs</strong></td><td><a href="docs/adr/README.md">23 quyết định (ADR-0008 – ADR-0040)</a></td></tr>
+        <tr><td><strong>Hướng dẫn</strong></td><td><a href="docs/guides/01-test-pipeline.md">Luồng E2E</a> · <a href="docs/guides/02-local-development.md">Dev Local</a> · <a href="docs/guides/03-channel-integrations.md">Kênh</a> · <a href="docs/guides/04-running-evals.md">Evals</a> · <a href="docs/guides/05-deployment-and-release.md">Release</a></td></tr>
+        <tr><td><strong>Nhúng web</strong></td><td><a href="docs/embed/README.md">WordPress, Shopify, Haravan, Sapo, Wix, Webflow, SPA</a></td></tr>
+        <tr><td><strong>Vận hành &amp; Audit</strong></td><td><a href="docs/ops/runbook.md">Runbook</a> · <a href="docs/runbooks/outbox.md">Outbox</a> · <a href="docs/reports/2026-12-09-step6-multilingual-audit.md">Audit Bước 6</a> · <a href="CHANGELOG.md">Changelog</a></td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
 
 ---
 
-## Bảo mật, Đóng gói, Phát hành & Triển khai
+## Bảo mật, Đóng gói & Triển khai
 
-- **Bảo mật chuỗi cung ứng (tất cả GitHub Actions đều pin full commit SHA):** CodeQL SAST (`python`, `javascript-typescript`), Trivy (`fs`, `config`, container images → SARIF trên tab Security), Gitleaks, `pip-audit`, `npm audit`, và Dependabot hàng tuần.
-- **Container Packages (GHCR):** Multi-stage non-root images (`assistance-chatbot-backend` `UID 10001` nhúng sẵn widget; `assistance-chatbot-frontend` trên `nginx-unprivileged:alpine-slim`) kèm **SPDX SBOM** và **SLSA Build Provenance**.
-- **Quy trình phát hành SemVer:** Release Drafter + Release Gate (ngân sách `loader.js <= 4 kB` gzip + kiểm `SHA256SUMS.txt`) + tự động xuất bản GitHub Releases khi đẩy tag `vX.Y.Z`.
-- **Triển khai tách biệt (`deploy/`):**
-  - **Local Full-Stack + Observability:** `docker compose -f deploy/local/compose.prod.yaml -f deploy/local/compose.observability.yaml up --build -d` (Prometheus + Grafana `atlas-overview.json`).
-  - **Live Demo `$0/tháng`:** [deploy/free-stack/README.md](deploy/free-stack/README.md) (Vercel + Cloudflare + Render + Supabase PostgreSQL 17 + Upstash Redis).
-  - **AWS Production IaC (CI-validated):** [deploy/aws/README.md](deploy/aws/README.md) (Terraform modular: VPC, Multi-AZ RDS/ElastiCache, ECS Fargate, Secrets Manager, GitHub OIDC).
+<p align="center">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/section-security-deploy.webp" width="100%" alt="Banner Bảo mật chuỗi cung ứng, GHCR và Triển khai hạ tầng.">
+</p>
+
+| Trụ cột | Triển khai thực tế |
+|---|---|
+| **Bảo mật chuỗi cung ứng** | Mọi GitHub Action pin full commit SHA · **CodeQL** (Python & TS) · **Trivy** (`fs`, `config`, container SARIF) · **Gitleaks** · `pip-audit` & `npm audit` · Dependabot |
+| **GHCR & Phát hành SemVer** | Multi-stage non-root images (`backend` `UID 10001`, `frontend` `nginx-unprivileged`) kèm **SPDX SBOM** & **SLSA Provenance** · `bump_version.py` + `SHA256SUMS.txt` + cổng `loader.js <= 4 kB` |
+| **Mô hình triển khai** | **Local + Observability:** `deploy/local/` (Prometheus + Grafana) · **Live Demo `$0/tháng`:** [deploy/free-stack](deploy/free-stack/README.md) · **AWS Production IaC:** [deploy/aws](deploy/aws/README.md) (Terraform + OIDC + `tflint`) |
 
 ---
 
-## Chạy nhanh trên máy local
+## Chạy nhanh trên máy local & Kiểm thử
 
-Xem chi tiết tại [02 — Local Development & Testing](docs/guides/02-local-development.md) hoặc dùng `Makefile`:
+<p align="center">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/section-quickstart.webp" width="100%" alt="Banner chạy nhanh local và bộ kiểm thử tự động.">
+</p>
+
+Yêu cầu **Docker**, **[uv](https://docs.astral.sh/uv/)** và **Node LTS**:
 
 ```bash
-make dev-infra          # Khởi chạy PostgreSQL 17 (pgvector) + Redis 7
-make test               # Chạy toàn bộ test backend (909), frontend (62), widget
-make prod-up            # Chạy full stack Docker production-like trên máy local
+make dev-infra          # Khởi chạy PostgreSQL 17 (pgvector) + Redis
+make lint               # Ruff + TypeScript typecheck + build Widget
+make test               # Chạy toàn bộ test Backend + Frontend + Widget
+make prod-up            # Chạy full stack Docker + Prometheus & Grafana
 ```
+
+<details>
+<summary><strong>Xem hướng dẫn chi tiết từng bước, Seed dữ liệu &amp; Playwright E2E</strong></summary>
+
+```powershell
+# 1. Hạ tầng & migration
+docker compose up -d postgres redis
+cd backend; uv sync --extra dev; uv run alembic upgrade head
+
+# 2. Tạo tenant mẫu (mật khẩu ngẫu nhiên in 1 lần)
+uv run python -m app.entrypoints.cli seed --tenant "Shop A" --email owner@shop.test --origin http://localhost:5500
+
+# 3. Chạy từng tiến trình (xem backend/.env.example cho WEBCHAT_TOKEN_SECRETS)
+cd backend; uv run uvicorn app.entrypoints.api:app --port 8000
+cd backend; uv run python -m app.entrypoints.worker
+cd backend; uv run python -m app.entrypoints.agent_worker
+cd widget; npm ci; npm run build
+cd frontend; npm ci; npm run dev
+cd backend; uv run python -m http.server 5500 -d ../widget/demo
+```
+
+- **Trang demo widget:** `http://localhost:5500/?key=<public_key>`
+- **Admin Inbox:** `http://localhost:5173`
+- **Health & metrics:** `/health`, `/health/ready`, `/metrics` (runbook: [docs/ops/runbook.md](docs/ops/runbook.md))
+
+```powershell
+# Kiểm thử đầy đủ Backend & Playwright E2E
+cd backend; uv run ruff check .; uv run pytest
+cd e2e; npm ci; npx playwright test
+```
+
+</details>
