@@ -241,7 +241,42 @@ Test AST trong `backend/tests/unit/test_architecture.py` bảo vệ ranh giới 
 | **Sim-Shop Benchmark** (`sim_shop/tasks.json`) | **545+ ca** · **23 nhóm** | Đo grounding, chống bịa giá, chính sách, prompt injection, tiếng Việt khẩu ngữ, đa ý định, ca biên đặt hàng, hỗ trợ đa ngôn ngữ `en`/`ja` |
 | **Shop giả lập đa ngành** (`sim_shop/shops/`) | **12 shop** · **4 ngành** | Mỹ phẩm, Thời trang, Gia dụng, Công nghệ (`catalog.csv`, `faq.json`, `policy.md`, `orders.json`) |
 | **Judge & Authoring** | **32 cặp vàng** + **20 ca** | Hiệu chuẩn Shadow Judge + đánh giá Brand Voice & tóm tắt handoff 3 dòng |
+| **Eval Pipeline 4 Trụ cột** (`pipeline/`) | **Data · Quality · Ops · Cost** | Bộ chuyển đổi Bitext, cổng SLA offline/live LLM, báo cáo tối ưu chi phí ([Báo cáo Pipeline](docs/reports/2026-12-09-pipeline-optimization-report.md)) |
 | **Cổng hồi quy CI** (`baseline.json`) | Mọi PR (`--fake`) | Wilson 95% CI, kiểm định McNemar theo cặp (`compare_runs.py`), ngân sách token & p95 latency |
+
+---
+
+## Giao diện Vận hành (Operate-Mode UI) & Tầng Nghiệp vụ Chuẩn ERP (BLL)
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Admin Inbox SPA &amp; Customer Chat Widget</strong>
+      <ul>
+        <li><strong>Hệ thống thiết kế Operate-mode:</strong> Tailwind CSS v4, <code>lucide-react</code>, <code>sonner</code>, giao diện Sáng/Tối (Light/Dark), <code>tabular-nums</code> và độ tương phản chuẩn WCAG.</li>
+        <li><strong>Hộp thư 3 cột thân thiện:</strong> menu nhóm theo luồng việc, tìm kiếm hội thoại tức thì, cột Right Inspector đóng/mở được (tổng quan kênh/trạng thái, thao tác nhanh, đơn hàng, khách liên kết, xóa PII) và Hướng dẫn bắt đầu nhanh 3 bước.</li>
+        <li><strong>Chat Widget siêu nhẹ:</strong> CSS hỗ trợ Light/Dark đồng bộ tông Emerald Ink, giữ <code>loader.js</code> chỉ <strong>2.28 kB gzip</strong> (dưới ngưỡng <code>4 kB</code> của ADR-0017).</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Tầng Nghiệp vụ Chuẩn ERP (Business Logic Layer)</strong>
+      <ul>
+        <li><strong>Backend Shared BLL (<code>shared/application/bll.py</code>):</strong> <code>ActorContext</code>, hợp đồng CQS <code>CommandHandler</code>/<code>QueryHandler</code>, tự động ánh xạ <code>BusinessRuleViolation</code> sang lỗi HTTP chuẩn.</li>
+        <li><strong>Value Objects &amp; RBAC:</strong> <code>MicroUsdBudget</code> chính xác bằng <code>Decimal</code> + ma trận phân quyền <strong>19 capability</strong> (<code>staff &lt; admin &lt; owner</code>) đồng bộ Backend &amp; Frontend.</li>
+        <li><strong>Frontend Domain Core (<code>shared/domain/</code>):</strong> tập trung <code>money.ts</code>, <code>permissions.ts</code> và danh mục dịch lỗi nghiệp vụ <code>formatBusinessError()</code>.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+| Giai đoạn ERP BLL | Phạm vi triển khai | Trạng thái |
+|---|---|---|
+| **B1 · Nền tảng BLL Chung** | `MicroUsdBudget`, ma trận RBAC 19 quyền, `ActorContext`, CQS protocols, Frontend `shared/domain/` | **Đã hoàn thành** |
+| **B2 · Readiness &amp; Thiết lập 1 chạm** | `GET /workspace/readiness`, `BotSilenceReasonResolver`, kích hoạt nhanh an toàn | Kế hoạch |
+| **B3 · Bàn làm việc CSKH Hợp nhất** | Lọc Cần xử lý / Có đơn ngay tại Hộp thư, chẩn đoán lý do AI dừng, tự nhận khi trả lời | Kế hoạch |
+| **B4 · Quản lý Đơn hàng (OMS Lite)** | Xác nhận đơn theo `OrderFlowConfig`, khóa giá/tiền tệ tại thời điểm chốt, audit log | Kế hoạch |
+| **B5 · Kho Tri thức MDM &amp; Lịch làm việc** | Tách module Kho tri thức, mẫu điền nhanh 6 chủ đề, preset giờ mở cửa &amp; mô phỏng trực tiếp | Kế hoạch |
+| **B6 · Trung tâm Tin cậy AI 4 Cấp** | Giao diện Thang tin cậy 4 cấp, thanh ngân sách FinOps, ngăn Chuyên gia &amp; ADR-0041 | Kế hoạch |
 
 ---
 
@@ -256,9 +291,9 @@ Test AST trong `backend/tests/unit/test_architecture.py` bảo vệ ranh giới 
     <td width="50%" valign="top">
       <strong>Các module chính</strong>
       <table>
-        <tr><td><code>backend/</code></td><td>FastAPI Modular Monolith, Alembic, workers, unit &amp; Postgres test, eval harness</td></tr>
-        <tr><td><code>widget/</code></td><td>Shadow DOM <code>loader.js</code> (≈ 2.3 kB gzip) + React iframe (<code>/w/{key}</code>, <code>/c/{key}</code>)</td></tr>
-        <tr><td><code>frontend/</code></td><td>Admin Inbox SPA (React, TS, TanStack Query, FSD) + <code>vercel.json</code></td></tr>
+        <tr><td><code>backend/</code></td><td>FastAPI Modular Monolith, lõi ERP BLL, Alembic, workers, unit/Postgres test, eval harness</td></tr>
+        <tr><td><code>widget/</code></td><td>Shadow DOM <code>loader.js</code> (2.28 kB gzip) + React iframe Sáng/Tối (<code>/w/{key}</code>, <code>/c/{key}</code>)</td></tr>
+        <tr><td><code>frontend/</code></td><td>Admin Inbox SPA (React, TS, Tailwind v4, TanStack Query, FSD + <code>shared/domain/</code>) + <code>vercel.json</code></td></tr>
         <tr><td><code>e2e/</code></td><td>Playwright E2E (chat, trang độc lập, liên kết khách, xóa PII, XSS, SSE)</td></tr>
         <tr><td><code>deploy/</code></td><td>Docker Compose + Observability, Live Demo $0, AWS Terraform</td></tr>
         <tr><td><code>scripts/</code></td><td><code>bump_version.py</code>, <code>validate_tag.py</code>, đóng gói release</td></tr>
@@ -271,7 +306,7 @@ Test AST trong `backend/tests/unit/test_architecture.py` bảo vệ ranh giới 
         <tr><td><strong>ADRs</strong></td><td><a href="docs/adr/README.md">23 quyết định (ADR-0008 – ADR-0040)</a></td></tr>
         <tr><td><strong>Hướng dẫn</strong></td><td><a href="docs/guides/01-test-pipeline.md">Luồng E2E</a> · <a href="docs/guides/02-local-development.md">Dev Local</a> · <a href="docs/guides/03-channel-integrations.md">Kênh</a> · <a href="docs/guides/04-running-evals.md">Evals</a> · <a href="docs/guides/05-deployment-and-release.md">Release</a></td></tr>
         <tr><td><strong>Nhúng web</strong></td><td><a href="docs/embed/README.md">WordPress, Shopify, Haravan, Sapo, Wix, Webflow, SPA</a></td></tr>
-        <tr><td><strong>Vận hành &amp; Audit</strong></td><td><a href="docs/ops/runbook.md">Runbook</a> · <a href="docs/runbooks/outbox.md">Outbox</a> · <a href="docs/reports/2026-12-09-step6-multilingual-audit.md">Audit Bước 6</a> · <a href="CHANGELOG.md">Changelog</a></td></tr>
+        <tr><td><strong>Vận hành &amp; Báo cáo</strong></td><td><a href="docs/ops/runbook.md">Runbook</a> · <a href="docs/runbooks/outbox.md">Outbox</a> · <a href="docs/reports/2026-12-09-pipeline-optimization-report.md">Báo cáo Pipeline</a> · <a href="docs/reports/2026-12-09-step6-multilingual-audit.md">Audit Bước 6</a> · <a href="CHANGELOG.md">Changelog</a></td></tr>
       </table>
     </td>
   </tr>
