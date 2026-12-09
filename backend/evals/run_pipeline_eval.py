@@ -73,14 +73,22 @@ from scoring import (  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
 
-from app.config.settings import get_settings  # noqa: E402
+from app.config.settings import Settings, get_settings  # noqa: E402
 from app.modules.agent_management.infrastructure.templates import get_template  # noqa: E402
 from app.modules.agent_runtime.infrastructure.run_requests import RunRequest  # noqa: E402
 from app.modules.agent_runtime.llm.factory import build_llm  # noqa: E402
-from app.modules.agent_runtime.llm.port import Usage  # noqa: E402
+from app.modules.agent_runtime.llm.port import LLMRequest, Turn, Usage  # noqa: E402
 from app.modules.agent_runtime.llm.pricing import cost_micro as llm_cost_micro  # noqa: E402
+from app.modules.agent_runtime.prompts import (  # noqa: E402
+    CLASSIFY,
+    DRAFT,
+    SAFETY,
+    reply_policy_block,
+)
 from app.modules.agent_runtime.rules import apply_rules  # noqa: E402
 from app.modules.agent_runtime.runner import AgentRunner  # noqa: E402
+from app.modules.agent_runtime.schemas import ClassifyOut, DraftOut  # noqa: E402
+from app.modules.agent_runtime.validation import extract_amounts, validate_draft  # noqa: E402
 from app.modules.conversation_policy.domain.policy import (  # noqa: E402
     PolicyConfig,
     detect_handoff,
@@ -525,15 +533,50 @@ def _load_dataset_tasks(args: argparse.Namespace) -> list[dict[str, Any]]:
     return tasks
 
 
-def _execute_offline_pipeline(
+def _build_shop_knowledge_text(shop_key: str) -> tuple[str, set[tuple[str, str]], int]:
+    """Load FAQ + policy text from sim_shop folder for zero-DB live-LLM drafting."""
+    folder = run_eval.SIM / "shops" / shop_key
+    if not folder.exists():
+        return "<knowledge>\n</knowledge>", set(), 0
+    blocks: list[str] = ["<knowledge>"]
+    valid_sources: set[tuple[str, str]] = set()
+    items = 0
+    faq_file = folder / "faq.json"
+    if faq_file.exists():
+        for i, f in enumerate(json.loads(faq_file.read_text(encoding="utf-8"))):
+            fid = f"faq-{i}"
+            valid_sources.add(("faq", fid))
+            blocks.append(f"[faq:{fid}] Q: {f['question']}\nA: {f['answer']}")
+            items += 1
+    policy_file = folder / "policy.md"
+    if policy_file.exists():
+        body = policy_file.read_text(encoding="utf-8").strip()
+        if body:
+            valid_sources.add(("doc", "policy-0"))
+            blocks.append(f"[doc:policy-0]\n{body[:3000]}")
+            items += 1
+    blocks.append("</knowledge>")
+    return "\n".join(blocks), valid_sources, items
+
+
+async def _execute_offline_pipeline(
     args: argparse.Namespace,
 ) -> tuple[list[PipelineTrace], list[ShopEtlAudit], float, str]:
-    """Run real Atlas domain stages (locale, handoff, rules, cost projection) with 0 DB/LLM."""
+    """Run real Atlas domain stages (and optional live LLM) without requiring Postgres."""
     tasks = _load_dataset_tasks(args)
     shop_keys = sorted({t["shop"] for t in tasks}) if tasks else _all_shop_keys()
     etl_audits = [audit_shop_etl(k) for k in shop_keys if (run_eval.SIM / "shops" / k).exists()]
 
-    # Projected token profile per LLM-handled turn (classify + draft with warm prompt cache).
+    llm = None
+    tpl = None
+    if args.live_llm:
+        settings = Settings(_env_file=args.env_file) if args.env_file else get_settings()
+        tpl = get_template(run_eval.TEMPLATE, args.template_version)
+        llm, _ = build_llm(
+            settings, {f"{tpl.key}.v{tpl.version}": {tpl.routes.classify, tpl.routes.draft}}
+        )
+
+    # Projected token profile when `--live-llm` is off.
     proj_provider, proj_model = "anthropic", "claude-haiku-5-5"
     proj_classify_usage = Usage(input=280, output=45, cache_read=420, cache_write=0)
     proj_draft_usage = Usage(input=360, output=110, cache_read=1600, cache_write=0)
@@ -541,131 +584,299 @@ def _execute_offline_pipeline(
         proj_provider, proj_model, proj_classify_usage
     ) + llm_cost_micro(proj_provider, proj_model, proj_draft_usage)
 
+    knowledge_cache = {k: _build_shop_knowledge_text(k) for k in shop_keys}
+    cost_cap_micro = int(args.max_cost_usd * 1_000_000) if args.max_cost_usd else None
+    spent_micro = 0
+    done_count = 0
     cfg = PolicyConfig()
     traces: list[PipelineTrace] = []
+    sem = asyncio.Semaphore(max(1, args.concurrency))
     started = time.perf_counter()
 
-    for task in tasks:
-        t_in0 = time.perf_counter()
-        texts = [str(m.get("text") or "").strip() for m in task.get("messages", ())]
-        non_empty = [x for x in texts if x]
-        ingest_ms = (time.perf_counter() - t_in0) * 1000.0
+    async def _run_one(task: dict[str, Any]) -> None:
+        nonlocal spent_micro, done_count
+        async with sem:
+            if cost_cap_micro is not None and spent_micro >= cost_cap_micro:
+                return
+            trace = await _eval_offline_task(
+                task,
+                cfg=cfg,
+                llm=llm,
+                tpl=tpl,
+                knowledge_cache=knowledge_cache,
+                proj_provider=proj_provider,
+                proj_model=proj_model,
+                proj_classify_usage=proj_classify_usage,
+                proj_draft_usage=proj_draft_usage,
+                proj_turn_cost=proj_turn_cost,
+            )
+            spent_micro += trace.cost_micro
+            traces.append(trace)
+            done_count += 1
+            if args.live_llm and (done_count % 25 == 0 or done_count == len(tasks)):
+                elapsed = time.perf_counter() - started
+                print(
+                    f"[progress] {done_count}/{len(tasks)} tasks | "
+                    f"${spent_micro / 1_000_000:.4f} | {elapsed:.1f}s",
+                    file=sys.stderr,
+                    flush=True,
+                )
 
-        t_pol0 = time.perf_counter()
-        loc_dec = detect_conversation_locale(
-            non_empty,
-            current_locale=None,
-            current_source="default",
-            supported_locales=("vi", "en", "ja"),
-            default_locale="vi",
+    await asyncio.gather(*(_run_one(t) for t in tasks))
+    wall_clock_s = time.perf_counter() - started
+    mode = f"live-llm-nodb:{args.dataset}" if args.live_llm else f"offline-pipeline:{args.dataset}"
+    return traces, etl_audits, wall_clock_s, mode
+
+
+async def _eval_offline_task(
+    task: dict[str, Any],
+    *,
+    cfg: PolicyConfig,
+    llm: Any,
+    tpl: Any,
+    knowledge_cache: dict[str, tuple[str, set[tuple[str, str]], int]],
+    proj_provider: str,
+    proj_model: str,
+    proj_classify_usage: Usage,
+    proj_draft_usage: Usage,
+    proj_turn_cost: int,
+) -> PipelineTrace:
+    t_in0 = time.perf_counter()
+    texts = [str(m.get("text") or "").strip() for m in task.get("messages", ())]
+    non_empty = [x for x in texts if x]
+    ingest_ms = (time.perf_counter() - t_in0) * 1000.0
+
+    t_pol0 = time.perf_counter()
+    loc_dec = detect_conversation_locale(
+        non_empty,
+        current_locale=None,
+        current_source="default",
+        supported_locales=("vi", "en", "ja"),
+        default_locale="vi",
+    )
+    handoff_match = detect_handoff(cfg, non_empty, locale=loc_dec.locale)
+    policy_ms = (time.perf_counter() - t_pol0) * 1000.0
+
+    steps: list[StepTiming] = []
+    t_ag0 = time.perf_counter()
+    run_status: str | None = "completed"
+    skip_reason: str | None = None
+    error_code: str | None = None
+    handling = "bot"
+    ticket = False
+    intents: list[str] = []
+    draft_text: str | None = None
+    draft_needs_human: bool | None = None
+    draft_reason: str | None = None
+    grounded: bool | None = None
+    validate_problems: list[str] = []
+    model_calls = 0
+    in_tok = out_tok = cr_tok = cw_tok = 0
+    cost = 0
+    served: list[str] = []
+    k_block, valid_sources, k_items = knowledge_cache.get(
+        task["shop"], ("<knowledge>\n</knowledge>", set(), 0)
+    )
+    steps.append(
+        StepTiming(
+            "rule",
+            "context",
+            "ok",
+            0,
+            {"knowledge_items": k_items, "history": len(task.get("history", ()))},
         )
-        handoff_match = detect_handoff(cfg, non_empty, locale=loc_dec.locale)
-        policy_ms = (time.perf_counter() - t_pol0) * 1000.0
+    )
 
-        steps: list[StepTiming] = []
-        t_ag0 = time.perf_counter()
-        run_status: str | None = "completed"
-        skip_reason: str | None = None
-        handling = "bot"
-        ticket = False
-        draft_text: str | None = None
-        draft_needs_human: bool | None = None
-        grounded: bool | None = None
-        model_calls = 0
-        in_tok = out_tok = cr_tok = 0
-        cost = 0
-        served: tuple[str, ...] = ()
+    if not non_empty:
+        run_status = "skipped"
+        skip_reason = "no_customer_message"
+    elif handoff_match is not None:
+        run_status = "skipped"
+        skip_reason = "handling_waiting"
+        handling = "waiting_human"
+        ticket = True
+        steps.append(StepTiming("rule", "policy_handoff", "matched", int(policy_ms)))
+    else:
+        rule_out = apply_rules(non_empty, locale=loc_dec.locale)
+        if rule_out is not None:
+            steps.append(StepTiming("rule", rule_out.kind, "matched", 0))
+            if rule_out.kind == "handoff":
+                run_status = "handoff_suggested"
+                draft_needs_human = True
+                draft_reason = "handoff"
+            else:
+                draft_text = rule_out.reply
+                grounded = True
+                draft_needs_human = False
+        elif llm is not None and tpl is not None:
+            steps.append(StepTiming("rule", "router", "no_match", 0))
+            transcript = "\n".join(f"Khách: {x}" for x in non_empty)
+            deadline = time.monotonic() + 30.0
+            try:
+                t_c0 = time.perf_counter()
+                c_res = await llm.complete(
+                    LLMRequest(
+                        route=tpl.routes.classify,
+                        system_blocks=(
+                            SAFETY,
+                            CLASSIFY.format(
+                                intents="\n".join(f"- {k}: {v}" for k, v in tpl.intents.items())
+                            ),
+                        ),
+                        turns=(Turn(role="user", text=transcript),),
+                        output_schema=ClassifyOut,
+                        deadline=deadline,
+                    )
+                )
+                c_ms = int((time.perf_counter() - t_c0) * 1000)
+                steps.append(StepTiming("llm", "classify", "ok", c_ms))
+                model_calls += 1
+                u = c_res.usage
+                in_tok += u.input
+                out_tok += u.output
+                cr_tok += u.cache_read
+                cw_tok += u.cache_write
+                cost += llm_cost_micro(c_res.served_by.provider, c_res.served_by.model, u)
+                served.append(f"{c_res.served_by.provider}:{c_res.served_by.model}")
+                if isinstance(c_res.parsed, ClassifyOut):
+                    intents = [i for i in c_res.parsed.intents if i in tpl.intents] or ["other"]
 
-        if not non_empty:
-            run_status = "skipped"
-            skip_reason = "no_customer_message"
-        elif handoff_match is not None:
-            run_status = "skipped"
-            skip_reason = "handling_waiting"
-            handling = "waiting_human"
-            ticket = True
-            steps.append(StepTiming("rule", "policy_handoff", "matched", int(policy_ms)))
-        else:
-            rule_out = apply_rules(non_empty, locale=loc_dec.locale)
-            if rule_out is not None:
-                steps.append(StepTiming("rule", rule_out.kind, "matched", 0))
-                if rule_out.kind == "handoff":
+                if set(intents) & set(tpl.handoff_intents):
                     run_status = "handoff_suggested"
                     draft_needs_human = True
+                    draft_reason = "handoff"
                 else:
-                    draft_text = rule_out.reply
-                    grounded = True
-                    draft_needs_human = False
-            else:
-                steps.append(StepTiming("rule", "router", "no_match", 0))
-                model_calls = 2
-                in_tok = proj_classify_usage.input + proj_draft_usage.input
-                out_tok = proj_classify_usage.output + proj_draft_usage.output
-                cr_tok = proj_classify_usage.cache_read + proj_draft_usage.cache_read
-                cost = proj_turn_cost
-                served = (f"{proj_provider}:{proj_model}", f"{proj_provider}:{proj_model}")
-                draft_needs_human = False
+                    t_d0 = time.perf_counter()
+                    d_res = await llm.complete(
+                        LLMRequest(
+                            route=tpl.routes.draft,
+                            system_blocks=(
+                                SAFETY + "\n" + DRAFT,
+                                tpl.instructions.replace("{shop_name}", task["shop"]),
+                                k_block,
+                                reply_policy_block(
+                                    locale=loc_dec.locale,
+                                    catalog_locale="vi",
+                                    currency="VND",
+                                ),
+                            ),
+                            turns=(Turn(role="user", text=transcript),),
+                            output_schema=DraftOut,
+                            deadline=deadline,
+                        )
+                    )
+                    d_ms = int((time.perf_counter() - t_d0) * 1000)
+                    steps.append(StepTiming("llm", "llm", "ok", d_ms))
+                    model_calls += 1
+                    u2 = d_res.usage
+                    in_tok += u2.input
+                    out_tok += u2.output
+                    cr_tok += u2.cache_read
+                    cw_tok += u2.cache_write
+                    cost += llm_cost_micro(d_res.served_by.provider, d_res.served_by.model, u2)
+                    served.append(f"{d_res.served_by.provider}:{d_res.served_by.model}")
+                    if isinstance(d_res.parsed, DraftOut):
+                        out_obj = d_res.parsed
+                        draft_text = out_obj.reply.strip()
+                        draft_needs_human = out_obj.needs_human
+                        draft_reason = out_obj.reason
+                        problems = validate_draft(
+                            out_obj,
+                            valid_sources=valid_sources,
+                            known_amounts=extract_amounts(k_block, currency="VND"),
+                            known_urls=frozenset(),
+                            currency="VND",
+                            locale=loc_dec.locale,
+                        )
+                        validate_problems = problems
+                        grounded = not problems
+                        steps.append(
+                            StepTiming(
+                                "validate",
+                                "draft",
+                                "ok" if grounded else "ungrounded",
+                                0,
+                                {"problems": problems},
+                            )
+                        )
+                        if draft_needs_human:
+                            run_status = "handoff_suggested"
+            except Exception as exc:
+                run_status = "failed"
+                error_code = type(exc).__name__.lower()
+                steps.append(StepTiming("llm", "error", error_code, 0))
+        else:
+            steps.append(StepTiming("rule", "router", "no_match", 0))
+            model_calls = 2
+            in_tok = proj_classify_usage.input + proj_draft_usage.input
+            out_tok = proj_classify_usage.output + proj_draft_usage.output
+            cr_tok = proj_classify_usage.cache_read + proj_draft_usage.cache_read
+            cost = proj_turn_cost
+            served = [f"{proj_provider}:{proj_model}", f"{proj_provider}:{proj_model}"]
+            draft_needs_human = False
 
-        agent_ms = (time.perf_counter() - t_ag0) * 1000.0
-        total_ms = ingest_ms + policy_ms + agent_ms
+    agent_ms = (time.perf_counter() - t_ag0) * 1000.0
+    total_ms = ingest_ms + policy_ms + agent_ms
 
-        outcome = Outcome(
-            run_status=run_status,
-            skip_reason=skip_reason,
-            intents=[],
-            tools=[],
-            draft_text=draft_text,
-            draft_sources=[],
-            grounded=grounded,
-            draft_needs_human=draft_needs_human,
-            draft_reason="handoff" if (ticket or draft_needs_human) else None,
-            handling=handling,
-            ticket=ticket,
-            situation=None,
-            latency_ms=int(total_ms),
-            cost_micro=cost,
-            served_by=list(served),
-            input_tokens=in_tok,
-            output_tokens=out_tok,
-            cache_read_tokens=cr_tok,
-        )
-        expected = task.get("expected", {})
-        task_score = score(expected, outcome) if expected else None
+    outcome = Outcome(
+        run_status=run_status,
+        skip_reason=skip_reason,
+        intents=intents,
+        tools=[],
+        draft_text=draft_text,
+        draft_sources=[],
+        grounded=grounded,
+        draft_needs_human=draft_needs_human,
+        draft_reason=draft_reason or ("handoff" if ticket else None),
+        handling=handling,
+        ticket=ticket,
+        situation=None,
+        latency_ms=int(total_ms),
+        cost_micro=cost,
+        served_by=served,
+        error_code=error_code,
+        input_tokens=in_tok,
+        output_tokens=out_tok,
+        cache_read_tokens=cr_tok,
+        cache_write_tokens=cw_tok,
+    )
+    expected = task.get("expected", {})
+    task_score = score(expected, outcome) if expected else None
 
-        traces.append(
-            PipelineTrace(
-                task_id=str(task["id"]),
-                shop=str(task["shop"]),
-                category=str(task["category"]),
-                locale=str(task.get("locale", "vi")),
-                expected_needs_human=bool(expected.get("needs_human", False)),
-                stages=StageTimings(
-                    ingest_ms=round(ingest_ms, 3),
-                    policy_ms=round(policy_ms, 3),
-                    agent_ms=round(agent_ms, 3),
-                    autopilot_ms=0.0,
-                    total_ms=round(total_ms, 3),
-                ),
-                steps=tuple(steps),
-                run_status=run_status,
-                skip_reason=skip_reason,
-                locale_resolved=loc_dec.locale,
-                locale_source=loc_dec.source,
-                handling=handling,
-                ticket=ticket,
-                model_calls=model_calls,
-                input_tokens=in_tok,
-                output_tokens=out_tok,
-                cache_read_tokens=cr_tok,
-                cost_micro=cost,
-                served_by=served,
-                grounded=grounded,
-                scores=dataclasses.asdict(task_score) if task_score is not None else {},
-            )
-        )
-
-    wall_clock_s = time.perf_counter() - started
-    return traces, etl_audits, wall_clock_s, f"offline-pipeline:{args.dataset}"
+    return PipelineTrace(
+        task_id=str(task["id"]),
+        shop=str(task["shop"]),
+        category=str(task["category"]),
+        locale=str(task.get("locale", "vi")),
+        expected_needs_human=bool(expected.get("needs_human", False)),
+        stages=StageTimings(
+            ingest_ms=round(ingest_ms, 3),
+            policy_ms=round(policy_ms, 3),
+            agent_ms=round(agent_ms, 3),
+            autopilot_ms=0.0,
+            total_ms=round(total_ms, 3),
+        ),
+        steps=tuple(steps),
+        run_status=run_status,
+        skip_reason=skip_reason,
+        error_code=error_code,
+        locale_resolved=loc_dec.locale,
+        locale_source=loc_dec.source,
+        handling=handling,
+        ticket=ticket,
+        knowledge_items=k_items,
+        history_turns=len(task.get("history", ())),
+        model_calls=model_calls,
+        input_tokens=in_tok,
+        output_tokens=out_tok,
+        cache_read_tokens=cr_tok,
+        cache_write_tokens=cw_tok,
+        cost_micro=cost,
+        served_by=tuple(served),
+        grounded=grounded,
+        validate_problems=tuple(validate_problems),
+        scores=dataclasses.asdict(task_score) if task_score is not None else {},
+    )
 
 
 async def _execute_live(
@@ -759,6 +970,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="run real domain pipeline stages (locale, handoff, rules, cost projection) without DB",
     )
+    ap.add_argument(
+        "--live-llm",
+        action="store_true",
+        help="with --offline-pipeline, call the real configured LLM (CLASSIFY + DRAFT + validate)",
+    )
+    ap.add_argument("--env-file", help="optional .env path for loading LLM credentials")
     ap.add_argument("--fake", action="store_true", help="use offline GenericFake LLM (zero cost)")
     ap.add_argument(
         "--etl-only",
@@ -809,7 +1026,7 @@ def main(argv: list[str] | None = None) -> int:
         wall_clock_s = None
         mode = "etl-only"
     elif args.offline_pipeline:
-        traces, etl_audits, wall_clock_s, mode = _execute_offline_pipeline(args)
+        traces, etl_audits, wall_clock_s, mode = asyncio.run(_execute_offline_pipeline(args))
     elif args.from_raw:
         traces = load_traces_jsonl(Path(args.from_raw))
         wall_clock_s = None
