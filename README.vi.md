@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/header.webp" width="100%" alt="Atlas: Nền tảng trợ lý chăm sóc khách hàng và chốt đơn AI đa kênh.">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/header.webp" width="100%" alt="Atlas: Nền tảng trợ lý chăm sóc khách hàng và chốt đơn AI đa kênh.">
 </p>
 
 <h1 align="center">Atlas</h1>
@@ -37,9 +37,9 @@ Atlas không bao giờ thả LLM tự trả lời khách ngay từ ngày đầu.
 | **Autopilot** | Bot tự trả lời **chỉ** ở các intent đã đạt chuẩn | Mọi câu trả lời đi qua **cổng gửi 13 quy tắc fail-closed** | Giám sát sau gửi (nhân viên sửa, phản hồi tiêu cực 24h, lệch giá) tự động hạ cấp về Learning |
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/trust-ladder-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/trust-ladder-light.png">
-  <img src="docs/assets/trust-ladder-light.png" width="100%" alt="Sơ đồ thang tin cậy Atlas: Manual, Shadow, Learning, Readiness Gate, Autopilot và Auto-Demote.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/trust-ladder-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/trust-ladder-light.png">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/trust-ladder-light.png" width="100%" alt="Sơ đồ thang tin cậy Atlas: Manual, Shadow, Learning, Readiness Gate, Autopilot và Auto-Demote.">
 </picture>
 
 > Sơ đồ tương tác: [docs/diagrams/trust-ladder.html](docs/diagrams/trust-ladder.html)
@@ -51,9 +51,9 @@ Atlas không bao giờ thả LLM tự trả lời khách ngay từ ngày đầu.
 Atlas được xây dựng theo kiến trúc **FastAPI Modular Monolith (Clean Architecture 4 tầng)** trên **PostgreSQL 17 (`pgvector`)** và **Redis**, với ranh giới phụ thuộc giữa `domain / application / infrastructure / presentation` được kiểm tra tự động bằng AST unit test ([`backend/tests/unit/test_architecture.py`](backend/tests/unit/test_architecture.py)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/atlas-architecture-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/atlas-architecture-light.png">
-  <img src="docs/assets/atlas-architecture-light.png" width="100%" alt="Sơ đồ kiến trúc hệ thống Atlas: Widget, Admin Inbox, FastAPI API + SSE, Redis Pub/Sub, Outbox Relay, PostgreSQL 17, Workers và LLM Failover.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/atlas-architecture-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/atlas-architecture-light.png">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/atlas-architecture-light.png" width="100%" alt="Sơ đồ kiến trúc hệ thống Atlas: Widget, Admin Inbox, FastAPI API + SSE, Redis Pub/Sub, Outbox Relay, PostgreSQL 17, Workers và LLM Failover.">
 </picture>
 
 > Sơ đồ tương tác: [docs/diagrams/atlas-architecture.html](docs/diagrams/atlas-architecture.html)
@@ -72,9 +72,9 @@ Atlas được xây dựng theo kiến trúc **FastAPI Modular Monolith (Clean A
 Test AST trong `backend/tests/unit/test_architecture.py` làm hỏng build nếu `agent_runtime` import module phía gửi tin hoặc ghi `messages`, nếu module nào ngoài `outbound` ghi `messages` bằng SQL thô, nếu file nào ngoài `outbound/ai_reply.py` ghi tin bot, hoặc nếu tầng `domain/` import thư viện I/O.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/module-boundaries-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/module-boundaries-light.png">
-  <img src="docs/assets/module-boundaries-light.png" width="100%" alt="Atlas module boundaries: integration and inbox write customer and staff messages through conversation; only outbound writes bot and system messages; agent_runtime is fenced to draft-only agent_drafts; domain layers stay free of I/O.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/module-boundaries-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/module-boundaries-light.png">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/module-boundaries-light.png" width="100%" alt="Atlas module boundaries: integration and inbox write customer and staff messages through conversation; only outbound writes bot and system messages; agent_runtime is fenced to draft-only agent_drafts; domain layers stay free of I/O.">
 </picture>
 
 > Light: [docs/diagrams/module-boundaries.html](docs/diagrams/module-boundaries.html) · Dark: [docs/diagrams/module-boundaries-dark.html](docs/diagrams/module-boundaries-dark.html)
@@ -84,9 +84,9 @@ Test AST trong `backend/tests/unit/test_architecture.py` làm hỏng build nếu
 Mỗi kênh là một adapter hai chiều: webhook vào được xác minh chữ ký, chống trùng và chuẩn hóa thành `NormalizedChannelEvent`; tin trả lời đi ra qua `outbound_deliveries` sau khi send gate kiểm `ChannelCapabilities` của từng kênh — [ADR-0036](docs/adr/0036-unified-multichannel-inbox.md).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/multichannel-flow-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/multichannel-flow-light.png">
-  <img src="docs/assets/multichannel-flow-light.png" width="100%" alt="Atlas multi-channel flow: Webchat, Messenger and Zalo OA pass verified channel adapters into ReceiveInboundMessage, PostgreSQL and the outbox relay to the unified inbox; DeliveryWorker sends replies back through each provider API.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/multichannel-flow-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/multichannel-flow-light.png">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/multichannel-flow-light.png" width="100%" alt="Atlas multi-channel flow: Webchat, Messenger and Zalo OA pass verified channel adapters into ReceiveInboundMessage, PostgreSQL and the outbox relay to the unified inbox; DeliveryWorker sends replies back through each provider API.">
 </picture>
 
 > Light: [docs/diagrams/multichannel-flow.html](docs/diagrams/multichannel-flow.html) · Dark: [docs/diagrams/multichannel-flow-dark.html](docs/diagrams/multichannel-flow-dark.html)
@@ -98,9 +98,9 @@ Mỗi kênh là một adapter hai chiều: webhook vào được xác minh chữ
 `AgentRunner` chỉ được phép **tạo bản nháp** (bị cấm import `outbound` ở tầng kiểm thử kiến trúc). Mọi tin nhắn tự động đều phải đi qua `outbound/domain/gate.py` gồm 13 quy tắc nối tiếp; nếu bất kỳ quy tắc nào chặn, bản nháp rơi về Hộp thư **Learning** cho nhân viên xử lý.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/autopilot-pipeline-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/autopilot-pipeline-light.png">
-  <img src="docs/assets/autopilot-pipeline-light.png" width="100%" alt="Sơ đồ đường ống kiểm soát gửi tự động 13 quy tắc của Atlas.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/autopilot-pipeline-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/autopilot-pipeline-light.png">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/autopilot-pipeline-light.png" width="100%" alt="Sơ đồ đường ống kiểm soát gửi tự động 13 quy tắc của Atlas.">
 </picture>
 
 > Sơ đồ tương tác: [docs/diagrams/autopilot-pipeline.html](docs/diagrams/autopilot-pipeline.html)
@@ -109,9 +109,9 @@ Mỗi kênh là một adapter hai chiều: webhook vào được xác minh chữ
 ### Ai trả lời một lượt tin nhắn vào
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/inbound-turn-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/inbound-turn-light.png">
-  <img src="docs/assets/inbound-turn-light.png" width="100%" alt="Atlas inbound turn decision tree: staff replies when a human is handling or the agent is off, a ticket opens when the customer asks for a person, Shadow mode yields a scored draft, and in Learning mode the bot replies only when the intent is on autopilot and the send gate passes.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/inbound-turn-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/inbound-turn-light.png">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/inbound-turn-light.png" width="100%" alt="Atlas inbound turn decision tree: staff replies when a human is handling or the agent is off, a ticket opens when the customer asks for a person, Shadow mode yields a scored draft, and in Learning mode the bot replies only when the intent is on autopilot and the send gate passes.">
 </picture>
 
 > Light: [docs/diagrams/inbound-turn.html](docs/diagrams/inbound-turn.html) · Dark: [docs/diagrams/inbound-turn-dark.html](docs/diagrams/inbound-turn-dark.html)
@@ -123,9 +123,9 @@ Mỗi kênh là một adapter hai chiều: webhook vào được xác minh chữ
 Khi khách muốn mua, bot tra kho và giá, điền phiếu đặt hàng có cấu trúc, mỗi lượt hỏi một trường còn thiếu, rồi giao phiếu đủ thông tin cho nhân viên; bot không bao giờ nói đơn đã được đặt. Đơn đã xác nhận sinh gợi ý thêm/bớt trường (cửa sổ 7 ngày, ≥ 5 đơn, tỉ lệ ≥ 60%), chủ shop duyệt thì phát hành bản `OrderFlow` mới có phiên bản — [ADR-0035](docs/adr/0035-order-flow-and-order-requests.md), [thiết kế 03](docs/design/03-order-flow-and-unified-inbox.md).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/order-flow-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/order-flow-light.png">
-  <img src="docs/assets/order-flow-light.png" width="100%" alt="Atlas order flow: order intent, stock check, order request filled one field at a time, staff ticket when ready, staff confirmation, then field suggestions approved by the owner into a new OrderFlow release.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/order-flow-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/order-flow-light.png">
+  <img src="https://cdn.jsdelivr.net/gh/ziu222/assistance-chatbot@main/docs/assets/order-flow-light.png" width="100%" alt="Atlas order flow: order intent, stock check, order request filled one field at a time, staff ticket when ready, staff confirmation, then field suggestions approved by the owner into a new OrderFlow release.">
 </picture>
 
 > Light: [docs/diagrams/order-flow.html](docs/diagrams/order-flow.html) · Dark: [docs/diagrams/order-flow-dark.html](docs/diagrams/order-flow-dark.html)
