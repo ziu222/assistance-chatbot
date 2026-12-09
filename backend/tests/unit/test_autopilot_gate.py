@@ -89,10 +89,29 @@ def test_passing_input_allows_send():
         ({"provider": "shopee"}, "channel"),
         ({"channel_allowed": False}, "channel"),
         ({"catalog_stale": True}, "catalog_stale"),
+        ({"locale_pack_available": False, "locale": "fr"}, "locale_pack_missing"),
+        (
+            {"locale": "en", "autopilot_locales": frozenset({"vi"}), "locale_pack_available": True},
+            "locale_not_enabled",
+        ),
+        ({"locale": "", "autopilot_locales": frozenset({"vi"})}, "locale_not_enabled"),
     ],
 )
 def test_every_block_reason(overrides, expected):
     assert send_decision(_passing(**overrides)) == expected
+
+
+def test_multilingual_autopilot_allows_enabled_locale_with_pack():
+    assert (
+        send_decision(
+            _passing(
+                locale="en",
+                autopilot_locales=frozenset({"vi", "en"}),
+                locale_pack_available=True,
+            )
+        )
+        is None
+    )
 
 
 def test_block_priority_order_cheap_checks_first():
