@@ -114,6 +114,44 @@ def test_multilingual_autopilot_allows_enabled_locale_with_pack():
     )
 
 
+@pytest.mark.asyncio
+async def test_load_locale_gate_context_checks_is_exact():
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from app.modules.outbound.stage import _load_locale_gate_context
+
+    class _Res:
+        def __init__(self, row):
+            self._row = row
+
+        def first(self):
+            return self._row
+
+    class _FakeSession:
+        def __init__(self, row):
+            self._row = row
+
+        async def execute(self, *_args, **_kwargs):
+            return _Res(self._row)
+
+    en_row = SimpleNamespace(
+        locale="en-US", default_locale="vi", autopilot_locales=["vi", "en"], currency="USD"
+    )
+    loc, auto_locs, pack_ok, cur = await _load_locale_gate_context(
+        _FakeSession(en_row), uuid4(), uuid4()
+    )
+    assert (loc, auto_locs, pack_ok, cur) == ("en", frozenset({"vi", "en"}), True, "USD")
+
+    fr_row = SimpleNamespace(
+        locale="fr", default_locale="vi", autopilot_locales=["vi"], currency="VND"
+    )
+    loc2, auto_locs2, pack_ok2, cur2 = await _load_locale_gate_context(
+        _FakeSession(fr_row), uuid4(), uuid4()
+    )
+    assert (loc2, auto_locs2, pack_ok2, cur2) == ("fr", frozenset({"vi"}), False, "VND")
+
+
 def test_block_priority_order_cheap_checks_first():
     # kill_switch thắng mọi lý do phía sau
     assert (

@@ -238,7 +238,7 @@ async def _load_locale_gate_context(
         for raw in (row.autopilot_locales or ())
         if (sub := primary_language_subtag(raw)) is not None
     )
-    pack_available = not resolve_locale_pack(conv_locale).is_fallback
+    pack_available = resolve_locale_pack(conv_locale).is_exact
     currency = row.currency or DEFAULT_CURRENCY
     return conv_locale, autopilot_locales, pack_available, currency
 
