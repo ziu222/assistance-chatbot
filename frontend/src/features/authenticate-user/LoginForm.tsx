@@ -39,36 +39,36 @@ export function LoginForm() {
               Atlas
             </span>
             <span className="block text-xs text-[var(--muted)]">
-              Multi-channel AI Support &amp; Order Platform
+              Trợ lý AI chăm sóc khách hàng &amp; chốt đơn
             </span>
           </div>
         </div>
 
         <div className="max-w-md space-y-6">
           <h2 className="text-3xl font-semibold tracking-tight text-[var(--text)]">
-            Hộp thư CSKH đa kênh có con người kiểm soát ở mọi bước.
+            Hộp thư CSKH đa kênh — bạn luôn nắm quyền kiểm soát.
           </h2>
           <p className="text-sm leading-relaxed text-[var(--muted)]">
-            Hợp nhất Webchat, Facebook Messenger và Zalo OA trong một không gian làm việc. AI học
-            từ phản hồi thật và chỉ tự trả lời khi vượt qua cổng kiểm định an toàn.
+            Gom tin nhắn Webchat, Facebook Messenger và Zalo OA về một chỗ. Trợ lý AI dựa đúng kiến
+            thức cửa hàng để trả lời và chuyển ngay cho nhân viên khi gặp câu hỏi khó.
           </p>
           <ul className="space-y-3 pt-2 text-sm text-[var(--text-secondary)]">
             <li className="flex items-center gap-2.5">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-              <span>Lộ trình tin cậy 4 bước: Manual → Shadow → Learning → Autopilot</span>
+              <span>Kiểm tra bản nháp trước, yên tâm rồi mới bật AI tự động trả lời</span>
             </li>
             <li className="flex items-center gap-2.5">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-              <span>Đa ngôn ngữ VI · EN · JA &amp; kiểm tra giá tiền tệ chính xác</span>
+              <span>Tự nhận diện tiếng Việt, tiếng Anh, tiếng Nhật và báo đúng giá sản phẩm</span>
             </li>
             <li className="flex items-center gap-2.5">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-              <span>Thu đơn tự động, nhân viên xác nhận 1 chạm trong hộp thư</span>
+              <span>AI ghi nhận thông tin đơn hàng, nhân viên duyệt nhanh chỉ với 1 chạm</span>
             </li>
           </ul>
         </div>
 
-        <p className="text-xs text-[var(--muted)]">Atlas v1.3 · Built for safety &amp; operations</p>
+        <p className="text-xs text-[var(--muted)]">Atlas · Hộp thư hỗ trợ khách hàng cho cửa hàng</p>
       </section>
 
       {/* Right Sign-in Panel */}

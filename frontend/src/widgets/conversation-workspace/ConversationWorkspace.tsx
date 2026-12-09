@@ -230,9 +230,31 @@ export function ConversationWorkspace({
       {/* Right Context & Actions Inspector */}
       {inspectorOpen && (
         <aside className="hidden w-72 shrink-0 flex-col gap-4 overflow-y-auto border-l border-[var(--line)] bg-[var(--panel)] p-4 lg:flex">
+          <div className="space-y-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3">
+            <p className="text-[11px] font-semibold tracking-wider text-[var(--muted)] uppercase">
+              {t.inbox.inspectorOverview}
+            </p>
+            <dl className="space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--muted)]">{t.inbox.inspectorChannel}</dt>
+                <dd className="font-medium text-[var(--text)]">{channelLabel(c.connection.provider)}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--muted)]">{t.inbox.inspectorHandler}</dt>
+                <dd className="font-medium text-[var(--text)]">{handlingLabel(c.handling)}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--muted)]">{t.inbox.inspectorStatus}</dt>
+                <dd className="font-medium text-[var(--text)]">
+                  {c.status === "open" ? t.inbox.statusOpen : t.inbox.statusClosed}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
           <div className="space-y-2">
             <p className="text-[11px] font-semibold tracking-wider text-[var(--muted)] uppercase">
-              Thao tác nhanh
+              {t.inbox.inspectorActions}
             </p>
             <div className="grid gap-2">
               {c.handling === "bot" && c.status === "open" && (
