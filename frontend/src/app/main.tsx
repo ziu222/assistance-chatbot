@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { StrictMode, useCallback } from "react";
 import { createRoot } from "react-dom/client";
+import { Toaster } from "sonner";
 import { LoginForm } from "../features/authenticate-user/LoginForm";
 import { meKey, useMe } from "../features/authenticate-user/api";
+import { ThemeProvider } from "../shared/ui";
 import { AppShell } from "./AppShell";
 import "./styles.css";
 
@@ -27,8 +29,11 @@ function App() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <App />
+        <Toaster richColors position="bottom-right" />
+      </QueryClientProvider>
+    </ThemeProvider>
   </StrictMode>,
 );

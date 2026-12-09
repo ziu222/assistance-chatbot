@@ -18,6 +18,10 @@ export const enMessages: TranslationSchema = {
     reconnecting: "Reconnecting…",
     logout: "Sign out",
     uiLanguage: "Interface language",
+    toggleTheme: "Toggle light/dark theme",
+    groupOperations: "Operations",
+    groupAi: "AI & Quality",
+    groupConfig: "Configuration",
   },
   inbox: {
     localeAuto: "Auto",
