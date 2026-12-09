@@ -1,7 +1,5 @@
 """REST API cho phân hệ Workspace Readiness & Quick-Setup (Phase B2 BLL)."""
 
-from __future__ import annotations
-
 from decimal import Decimal
 
 from fastapi import APIRouter, Request
@@ -81,12 +79,11 @@ async def get_readiness(request: Request, actor: CurrentStaff) -> dict:
     return _readiness_json(res)
 
 
-@router.post("/quick-setup")
+@router.post("/quick-setup", dependencies=[Csrf])
 async def post_quick_setup(
     request: Request,
     body: QuickSetupIn,
     actor: CurrentStaff,
-    _: Csrf,
 ) -> dict:
     ctx = _actor_context(request, actor)
     async with request.app.state.session_factory() as s:
