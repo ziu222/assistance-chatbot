@@ -3,6 +3,8 @@ lộ định danh."""
 
 from prometheus_client import Counter, Gauge, Histogram
 
+from app.shared.domain.locale_pack import load_locale_packs, primary_language_subtag
+
 INBOUND_MESSAGES = Counter(
     "inbound_messages_total", "Inbound messages by outcome", ["result", "reason"]
 )
@@ -85,3 +87,28 @@ AUTOPILOT_BLOCKED = Counter(
 AUTOPILOT_DEMOTED = Counter(
     "atlas_autopilot_demoted_total", "Autopilot intents demoted back to learning", ["reason"]
 )
+
+# Bước 6: Đa ngôn ngữ & quan sát chịu lỗi (thiết kế 07 §7 — cardinality thấp)
+INBOUND_LOCALE = Counter(
+    "atlas_inbound_locale_total",
+    "Inbound conversations processed by locale (unregistered mapped to other)",
+    ["locale"],
+)
+SEND_GATE_BLOCKED = Counter(
+    "atlas_send_gate_blocked_total",
+    "Automatic sends blocked by SendGate by reason",
+    ["reason"],
+)
+RETRIEVAL_REQUESTS = Counter(
+    "atlas_retrieval_requests_total",
+    "Catalog retrieval requests by mode",
+    ["mode"],
+)
+
+
+def locale_metric_label(locale: str | None) -> str:
+    """Chuẩn hóa nhãn `locale` cho Prometheus: chỉ giữ mã có trong `LocalePack`, còn lại 'other'."""
+    subtag = primary_language_subtag(locale)
+    if subtag and subtag in load_locale_packs():
+        return subtag
+    return "other"

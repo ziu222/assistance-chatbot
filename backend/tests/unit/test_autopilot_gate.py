@@ -89,10 +89,67 @@ def test_passing_input_allows_send():
         ({"provider": "shopee"}, "channel"),
         ({"channel_allowed": False}, "channel"),
         ({"catalog_stale": True}, "catalog_stale"),
+        ({"locale_pack_available": False, "locale": "fr"}, "locale_pack_missing"),
+        (
+            {"locale": "en", "autopilot_locales": frozenset({"vi"}), "locale_pack_available": True},
+            "locale_not_enabled",
+        ),
+        ({"locale": "", "autopilot_locales": frozenset({"vi"})}, "locale_not_enabled"),
     ],
 )
 def test_every_block_reason(overrides, expected):
     assert send_decision(_passing(**overrides)) == expected
+
+
+def test_multilingual_autopilot_allows_enabled_locale_with_pack():
+    assert (
+        send_decision(
+            _passing(
+                locale="en",
+                autopilot_locales=frozenset({"vi", "en"}),
+                locale_pack_available=True,
+            )
+        )
+        is None
+    )
+
+
+@pytest.mark.asyncio
+async def test_load_locale_gate_context_checks_is_exact():
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from app.modules.outbound.stage import _load_locale_gate_context
+
+    class _Res:
+        def __init__(self, row):
+            self._row = row
+
+        def first(self):
+            return self._row
+
+    class _FakeSession:
+        def __init__(self, row):
+            self._row = row
+
+        async def execute(self, *_args, **_kwargs):
+            return _Res(self._row)
+
+    en_row = SimpleNamespace(
+        locale="en-US", default_locale="vi", autopilot_locales=["vi", "en"], currency="USD"
+    )
+    loc, auto_locs, pack_ok, cur = await _load_locale_gate_context(
+        _FakeSession(en_row), uuid4(), uuid4()
+    )
+    assert (loc, auto_locs, pack_ok, cur) == ("en", frozenset({"vi", "en"}), True, "USD")
+
+    fr_row = SimpleNamespace(
+        locale="fr", default_locale="vi", autopilot_locales=["vi"], currency="VND"
+    )
+    loc2, auto_locs2, pack_ok2, cur2 = await _load_locale_gate_context(
+        _FakeSession(fr_row), uuid4(), uuid4()
+    )
+    assert (loc2, auto_locs2, pack_ok2, cur2) == ("fr", frozenset({"vi"}), False, "VND")
 
 
 def test_block_priority_order_cheap_checks_first():

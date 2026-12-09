@@ -34,8 +34,20 @@ from app.modules.outbound.infrastructure.monitoring import (
     demote_on_config_change,
     record_customer_reaction_if_applicable,
 )
+from app.shared.domain.currency import DEFAULT_CURRENCY
+from app.shared.domain.locale_pack import (
+    DEFAULT_LOCALE,
+    primary_language_subtag,
+    resolve_locale_pack,
+)
 from app.shared.domain.text import extract_amounts
-from app.shared.infrastructure.metrics import AUTOPILOT_BLOCKED, AUTOPILOT_SENT
+from app.shared.infrastructure.metrics import (
+    AUTOPILOT_BLOCKED,
+    AUTOPILOT_SENT,
+    INBOUND_LOCALE,
+    SEND_GATE_BLOCKED,
+    locale_metric_label,
+)
 
 log = logging.getLogger(__name__)
 
@@ -67,9 +79,10 @@ async def _check_catalog_stale(
     reply_text: str,
     sources: list | None,
     max_age_hours: int,
+    currency: str = DEFAULT_CURRENCY,
 ) -> bool:
     """Kiểm độ mới của mọi sản phẩm catalog được nháp trích nguồn khi nháp có số tiền (06 A6)."""
-    if not extract_amounts(reply_text):
+    if not extract_amounts(reply_text, currency=currency):
         return False
     raw_ids = [
         str(src["id"])
@@ -201,6 +214,35 @@ async def _validation_problems(s: AsyncSession, tenant_id: UUID, run_id: UUID) -
     return tuple(str(p) for p in (row.detail.get("problems") or ()))
 
 
+async def _load_locale_gate_context(
+    s: AsyncSession, tenant_id: UUID, conversation_id: UUID
+) -> tuple[str, frozenset[str], bool, str]:
+    """Đọc `(locale, autopilot_locales, locale_pack_available, currency)` trong transaction."""
+    row = (
+        await s.execute(
+            text(
+                "SELECT c.locale, t.default_locale, t.autopilot_locales, t.currency "
+                "FROM conversations c "
+                "JOIN tenants t ON t.id = c.tenant_id "
+                "WHERE c.tenant_id = :t AND c.id = :c"
+            ),
+            {"t": tenant_id, "c": conversation_id},
+        )
+    ).first()
+    if row is None:
+        return DEFAULT_LOCALE, frozenset({DEFAULT_LOCALE}), True, DEFAULT_CURRENCY
+    default_locale = primary_language_subtag(row.default_locale) or DEFAULT_LOCALE
+    conv_locale = primary_language_subtag(row.locale) or default_locale
+    autopilot_locales = frozenset(
+        sub
+        for raw in (row.autopilot_locales or ())
+        if (sub := primary_language_subtag(raw)) is not None
+    )
+    pack_available = resolve_locale_pack(conv_locale).is_exact
+    currency = row.currency or DEFAULT_CURRENCY
+    return conv_locale, autopilot_locales, pack_available, currency
+
+
 class AutopilotStage:
     """Chạy ngay sau `AgentRunner`, cùng `RunRequest`, không gọi LLM."""
 
@@ -323,8 +365,17 @@ class AutopilotStage:
         async with self._factory() as s, s.begin():
             _, _, max_bot_streak = await tenant_switches(s, req.tenant_id)
 
+            conv_locale_ref = [DEFAULT_LOCALE]
+
             async def _recheck_under_lock(tx: AsyncSession) -> str | None:
                 ai_enabled, auto_send, streak_limit = await tenant_switches(tx, req.tenant_id)
+                (
+                    conv_locale,
+                    autopilot_locales,
+                    pack_available,
+                    currency,
+                ) = await _load_locale_gate_context(tx, req.tenant_id, req.conversation_id)
+                conv_locale_ref[0] = conv_locale
                 rows = (
                     await tx.execute(
                         text(
@@ -343,6 +394,7 @@ class AutopilotStage:
                     reply_text=draft.text,
                     sources=draft.sources,
                     max_age_hours=max_age,
+                    currency=currency,
                 )
                 return send_decision(
                     AiGateInput(
@@ -371,6 +423,9 @@ class AutopilotStage:
                         provider="webchat",
                         channel_allowed=True,
                         catalog_stale=stale_catalog,
+                        locale=conv_locale,
+                        autopilot_locales=autopilot_locales,
+                        locale_pack_available=pack_available,
                     )
                 )
 
@@ -387,6 +442,7 @@ class AutopilotStage:
             )
             if res.duplicate:
                 return "duplicate"
+            INBOUND_LOCALE.labels(locale=locale_metric_label(conv_locale_ref[0])).inc()
             if res.sent:
                 await _append_gate_step(
                     s,
@@ -429,4 +485,5 @@ class AutopilotStage:
                 detail={"reason": reason},
             )
             AUTOPILOT_BLOCKED.labels(reason=reason).inc()
+            SEND_GATE_BLOCKED.labels(reason=reason).inc()
             return reason

@@ -6,6 +6,8 @@ Không có cờ nào bỏ qua cổng.
 
 from dataclasses import dataclass, field
 
+from app.shared.domain.locale_pack import DEFAULT_LOCALE
+
 DEFAULT_MAX_BOT_STREAK = 3
 # Kênh bot tự gửi được: phải có adapter thật sự giao tin tới khách. Messenger và Zalo OA đều đã
 # có adapter giao tin (`DeliveryWorker`) và kiểm cửa sổ/hạn mức (`domain/channels.py`).
@@ -43,6 +45,9 @@ class AiGateInput:
     provider: str = ""
     channel_allowed: bool = True
     catalog_stale: bool = False
+    locale: str = DEFAULT_LOCALE
+    autopilot_locales: frozenset[str] = frozenset({DEFAULT_LOCALE})
+    locale_pack_available: bool = True
 
 
 def send_decision(g: AiGateInput) -> str | None:
@@ -52,6 +57,10 @@ def send_decision(g: AiGateInput) -> str | None:
     blocked_intents = NEVER_AUTOPILOT_INTENTS | g.handoff_intents
     if not g.intents or any(i in blocked_intents or i not in g.enabled_intents for i in g.intents):
         return "intent_not_enabled"
+    if not g.locale_pack_available:
+        return "locale_pack_missing"
+    if not g.locale or g.locale not in g.autopilot_locales:
+        return "locale_not_enabled"
     if g.run_config_key is None or any(
         g.enabled_config_keys.get(i) != g.run_config_key for i in g.intents
     ):
