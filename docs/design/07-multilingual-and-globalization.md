@@ -1,6 +1,6 @@
 # Thiết kế bước 6: Kiến trúc đa ngôn ngữ, đa tiền tệ và hạ tầng chịu lỗi cấp Production
 
-- Trạng thái: **Đề xuất thiết kế (Ready for Implementation)** — Quyết định kiến trúc cốt lõi: [ADR-0040](../adr/0040-multilingual-locale-packs-and-currency.md).
+- Trạng thái: **Đã triển khai (Implemented — P2 scale modules ONNX INT8 & pgvector hoãn có điều kiện theo tải thực tế)** — Quyết định kiến trúc cốt lõi: [ADR-0040](../adr/0040-multilingual-locale-packs-and-currency.md).
 - Ngày: 2026-12-07
 - Liên quan:
   - [ADR-0017](../adr/0017-widget-iframe-token-origin.md) (ngân sách dung lượng `loader.js <= 4 kB` gzip và cô lập iframe);

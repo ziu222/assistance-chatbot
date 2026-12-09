@@ -10,11 +10,13 @@ import {
 } from "../../entities/autopilot/api";
 import { LABELS, useCalibration, useComparisons, useLabel, useShadowSummary, type Label } from "../../entities/shadow/api";
 import { ApiError } from "../../shared/api/client";
+import { useI18n } from "../../shared/i18n";
 
 const pct = (x: number | null) => (x === null ? "—" : `${Math.round(x * 100)}%`);
 
 /** Chủ shop gán nhãn cặp nháp ↔ câu nhân viên và bật/tắt tự trả lời theo ý định (thiết kế 04 & 06 A2). */
 export function ShadowPage({ isOwner = false }: { isOwner?: boolean }) {
+  const { t } = useI18n();
   const cal = useCalibration();
   const list = useComparisons();
   const label = useLabel();
@@ -34,7 +36,7 @@ export function ShadowPage({ isOwner = false }: { isOwner?: boolean }) {
   return (
     <div className="admin-page">
       <div className="row">
-        <h1>Chấm nháp</h1>
+        <h1>{t.shadow.title}</h1>
         {isOwner && (hasAutopilot || ap.data?.auto_send) && (
           <button
             type="button"
@@ -46,7 +48,7 @@ export function ShadowPage({ isOwner = false }: { isOwner?: boolean }) {
               });
             }}
           >
-            Dừng tất cả tự trả lời
+            {t.shadow.pauseAll}
           </button>
         )}
       </div>
@@ -67,8 +69,8 @@ export function ShadowPage({ isOwner = false }: { isOwner?: boolean }) {
           {c.calibrated ? " · giám khảo đã hiệu chỉnh" : " · chưa đủ để tin điểm giám khảo"}
         </p>
       )}
-      <h2>Nguồn mù — Shadow (14 ngày, phiên bản cấu hình hiện tại)</h2>
-      {sum.data && sum.data.intents.length === 0 && <p className="muted">Chưa có cặp mù nào.</p>}
+      <h2>{t.shadow.blindSummaryTitle}</h2>
+      {sum.data && sum.data.intents.length === 0 && <p className="muted">{t.shadow.emptyBlind}</p>}
       {sum.data && sum.data.intents.length > 0 && (
         <table>
           <thead>

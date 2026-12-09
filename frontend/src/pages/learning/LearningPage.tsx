@@ -7,6 +7,7 @@ import {
   type CandidateStatus,
 } from "../../entities/learning/api";
 import { ApiError } from "../../shared/api/client";
+import { useI18n } from "../../shared/i18n";
 
 const KIND_LABEL: Record<Candidate["kind"], string> = {
   faq_new: "FAQ mới",
@@ -196,15 +197,6 @@ function CandidateCard({
   );
 }
 
-const FILTERS: { id: CandidateStatus | "all"; label: string }[] = [
-  { id: "pending", label: "Chờ duyệt" },
-  { id: "eval_failed", label: "Eval chưa đạt" },
-  { id: "approved", label: "Đang chờ eval" },
-  { id: "published", label: "Đã phát hành" },
-  { id: "rejected", label: "Đã bỏ" },
-  { id: "all", label: "Tất cả" },
-];
-
 export function LearningPage({
   canManage,
   onOpenConversation,
@@ -212,16 +204,25 @@ export function LearningPage({
   canManage: boolean;
   onOpenConversation: (id: string) => void;
 }) {
+  const { t } = useI18n();
+  const filters: { id: CandidateStatus | "all"; label: string }[] = [
+    { id: "pending", label: t.learning.statusPending },
+    { id: "eval_failed", label: t.learning.statusEvalFailed },
+    { id: "approved", label: t.learning.statusApproved },
+    { id: "published", label: t.learning.statusPublished },
+    { id: "rejected", label: t.learning.statusRejected },
+    { id: "all", label: t.common.all },
+  ];
   const [filter, setFilter] = useState<CandidateStatus | "all">("pending");
   const list = useCandidates(filter === "all" ? undefined : filter);
   const items = list.data?.items ?? [];
 
   return (
     <div className="admin-page">
-      <h1>Bot muốn học</h1>
-      {!canManage && <p className="muted">Chỉ chủ shop/admin được duyệt ứng viên tri thức.</p>}
+      <h1>{t.learning.title}</h1>
+      {!canManage && <p className="muted">{t.learning.viewOnlyNote}</p>}
       <div className="tabs" role="tablist">
-        {FILTERS.map((f) => (
+        {filters.map((f) => (
           <button
             key={f.id}
             type="button"
@@ -234,13 +235,13 @@ export function LearningPage({
           </button>
         ))}
       </div>
-      {list.isPending && <p className="state">Đang tải…</p>}
+      {list.isPending && <p className="state">{t.common.loading}</p>}
       {list.isError && (
         <p className="error" role="alert">
-          Không tải được danh sách ứng viên.
+          {t.learning.loadError}
         </p>
       )}
-      {list.data && items.length === 0 && <p className="muted">Chưa có ứng viên nào ở mục này.</p>}
+      {list.data && items.length === 0 && <p className="muted">{t.learning.empty}</p>}
       <ul className="plain stack">
         {items.map((c) => (
           <CandidateCard

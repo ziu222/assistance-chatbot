@@ -23,6 +23,7 @@ import {
   type ZaloField,
 } from "../../entities/channel/form";
 import { channelLabel } from "../../entities/conversation/channel";
+import { useI18n } from "../../shared/i18n";
 
 function ChannelCard({
   connection,
@@ -618,6 +619,7 @@ function ChannelCard({
 
 /** Màn hình quản lý kết nối kênh bán hàng (O5): xem, bật/tắt, xoay vòng token, kết nối Messenger & Zalo OA. */
 export function ChannelsPage({ canManage }: { canManage: boolean }) {
+  const { t } = useI18n();
   const list = useChannels(canManage);
   const createMessenger = useCreateMessengerChannel();
   const createZalo = useCreateZaloChannel();
@@ -642,11 +644,9 @@ export function ChannelsPage({ canManage }: { canManage: boolean }) {
   if (!canManage) {
     return (
       <div className="admin-page">
-        <h1>Kênh bán hàng</h1>
+        <h1>{t.channels.title}</h1>
         <section className="card" role="alert">
-          <p className="muted">
-            Bạn không có quyền quản lý kết nối kênh. Chỉ chủ shop hoặc quản trị viên mới truy cập được mục này.
-          </p>
+          <p className="muted">{t.channels.noPermission}</p>
         </section>
       </div>
     );
@@ -778,7 +778,7 @@ export function ChannelsPage({ canManage }: { canManage: boolean }) {
 
   return (
     <div className="admin-page">
-      <h1>Kênh bán hàng</h1>
+      <h1>{t.channels.title}</h1>
 
       {list.data && !credentialsConfigured && (
         <section className="channel-notice warn" role="alert">

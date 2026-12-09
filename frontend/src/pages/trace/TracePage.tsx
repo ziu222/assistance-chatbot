@@ -14,6 +14,7 @@ import {
 } from "../../entities/agent-run/trace";
 import { handlingLabel, sendBlockLabel } from "../../entities/policy/form";
 import { useEntries, useProduct, type DocEntry, type FaqEntry } from "../../entities/knowledge/api";
+import { useI18n } from "../../shared/i18n";
 import { formatTime } from "../../shared/lib/format";
 
 const STATUSES: RunStatus[] = [
@@ -233,6 +234,7 @@ function RunView({ run }: { run: RunDetail }) {
 }
 
 export function TracePage({ selected, onSelect }: { selected: string | null; onSelect: (id: string | null) => void }) {
+  const { locale, t } = useI18n();
   const [status, setStatus] = useState<RunStatus | "">("");
   const list = useRunList(status);
   const detail = useRunDetail(selected);
@@ -241,9 +243,9 @@ export function TracePage({ selected, onSelect }: { selected: string | null; onS
     <div className="trace">
       <aside className="trace-list">
         <label className="row">
-          Trạng thái{" "}
+          {t.trace.statusFilter}{" "}
           <select value={status} onChange={(e) => setStatus(e.target.value as RunStatus | "")}>
-            <option value="">Tất cả</option>
+            <option value="">{t.common.all}</option>
             {STATUSES.map((s) => (
               <option key={s} value={s}>
                 {statusLabel(s)}
@@ -251,13 +253,13 @@ export function TracePage({ selected, onSelect }: { selected: string | null; onS
             ))}
           </select>
         </label>
-        {list.isPending && <p className="state">Đang tải…</p>}
+        {list.isPending && <p className="state">{t.common.loading}</p>}
         {list.isError && (
           <p className="error" role="alert">
-            Không tải được danh sách run.
+            {t.trace.loadListError}
           </p>
         )}
-        {list.data && list.runs.length === 0 && <p className="muted">Chưa có run nào.</p>}
+        {list.data && list.runs.length === 0 && <p className="muted">{t.trace.emptyList}</p>}
         <ul className="plain">
           {list.runs.map((r) => (
             <li key={r.id}>
@@ -268,11 +270,11 @@ export function TracePage({ selected, onSelect }: { selected: string | null; onS
                 onClick={() => onSelect(r.id)}
               >
                 <span className={`badge ${r.status}`}>{statusLabel(r.status)}</span>
-                <span className="muted"> {formatTime(r.started_at)} · {formatCost(r.cost_micro)}</span>
+                <span className="muted"> {formatTime(r.started_at, undefined, locale)} · {formatCost(r.cost_micro)}</span>
                 <div>
                   {r.intents.join(", ") ||
                     reasonLabel(r.skip_reason ?? r.error_code) ||
-                    (r.model_calls === 0 ? "Xử lý bằng rule, không gọi AI" : "—")}
+                    (r.model_calls === 0 ? t.trace.ruleHandled : "—")}
                 </div>
               </button>
             </li>
@@ -280,16 +282,16 @@ export function TracePage({ selected, onSelect }: { selected: string | null; onS
         </ul>
         {list.hasNextPage && (
           <button type="button" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>
-            Xem thêm
+            {t.common.viewMore}
           </button>
         )}
       </aside>
       <section className="trace-detail">
-        {!selected && <p className="state">Chọn một run để xem trace.</p>}
-        {selected && detail.isPending && <p className="state">Đang tải…</p>}
+        {!selected && <p className="state">{t.trace.selectPrompt}</p>}
+        {selected && detail.isPending && <p className="state">{t.common.loading}</p>}
         {selected && detail.isError && (
           <p className="error" role="alert">
-            Không tải được run này.
+            {t.trace.loadDetailError}
           </p>
         )}
         {detail.data && <RunView key={detail.data.id} run={detail.data} />}
