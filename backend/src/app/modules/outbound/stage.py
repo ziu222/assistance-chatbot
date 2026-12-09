@@ -44,9 +44,7 @@ from app.shared.domain.text import extract_amounts
 from app.shared.infrastructure.metrics import (
     AUTOPILOT_BLOCKED,
     AUTOPILOT_SENT,
-    INBOUND_LOCALE,
     SEND_GATE_BLOCKED,
-    locale_metric_label,
 )
 
 log = logging.getLogger(__name__)
@@ -365,8 +363,6 @@ class AutopilotStage:
         async with self._factory() as s, s.begin():
             _, _, max_bot_streak = await tenant_switches(s, req.tenant_id)
 
-            conv_locale_ref = [DEFAULT_LOCALE]
-
             async def _recheck_under_lock(tx: AsyncSession) -> str | None:
                 ai_enabled, auto_send, streak_limit = await tenant_switches(tx, req.tenant_id)
                 (
@@ -375,7 +371,6 @@ class AutopilotStage:
                     pack_available,
                     currency,
                 ) = await _load_locale_gate_context(tx, req.tenant_id, req.conversation_id)
-                conv_locale_ref[0] = conv_locale
                 rows = (
                     await tx.execute(
                         text(
@@ -442,7 +437,6 @@ class AutopilotStage:
             )
             if res.duplicate:
                 return "duplicate"
-            INBOUND_LOCALE.labels(locale=locale_metric_label(conv_locale_ref[0])).inc()
             if res.sent:
                 await _append_gate_step(
                     s,

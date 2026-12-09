@@ -128,7 +128,9 @@ class ReceiveInboundMessage:
         if conversation is not None:
             return conversation
 
-        created = await uow.conversations.add_if_no_open(ctx, customer.customer_id, connection_id)
+        created = await uow.conversations.add_if_no_open(
+            ctx, customer.customer_id, connection_id, locale_hint=event.locale_hint
+        )
         if created is not None:
             await uow.outbox.add(
                 ctx,

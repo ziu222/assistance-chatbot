@@ -22,3 +22,4 @@ class NormalizedChannelEvent:
     text: str
     occurred_at: datetime
     trace_id: str | None
+    locale_hint: str | None = None

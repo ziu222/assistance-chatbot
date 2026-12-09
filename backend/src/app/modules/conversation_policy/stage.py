@@ -25,6 +25,7 @@ from app.modules.conversation_policy.infrastructure import repository as repo
 from app.modules.conversation_policy.infrastructure.handoffs import bump_priority, open_handoff
 from app.modules.outbound.canned import GateInput, send_block, send_canned
 from app.shared.domain.locale_detect import LocaleSource, detect_conversation_locale
+from app.shared.infrastructure.metrics import INBOUND_LOCALE, locale_metric_label
 
 log = logging.getLogger(__name__)
 
@@ -122,6 +123,7 @@ class PolicyStage:
             default_locale=conv.default_locale,
         )
         conv_locale = loc_decision.locale
+        INBOUND_LOCALE.labels(locale=locale_metric_label(conv_locale)).inc()
         if loc_decision.changed or conv.locale is None:
             await repo.update_conversation_locale(
                 s,
