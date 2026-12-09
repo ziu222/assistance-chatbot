@@ -8,12 +8,14 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.integration.domain.origin import valid_origins
+from app.shared.domain.locale_pack import DEFAULT_LOCALE
 
 PUBLIC_CONFIG_KEYS = ("greeting", "theme", "privacy_url")
 
 # Chỉ connection webchat đang active của tenant đang active.
 _ACTIVE = (
-    "SELECT c.id, c.tenant_id, c.config FROM channel_connections c "
+    "SELECT c.id, c.tenant_id, c.config, t.default_locale, t.supported_locales "
+    "FROM channel_connections c "
     "JOIN tenants t ON t.id = c.tenant_id "
     "WHERE c.provider = 'webchat' AND c.status = 'active' AND t.status = 'active' AND "
 )
@@ -25,6 +27,8 @@ class WebchatConnection:
     tenant_id: UUID
     allowed_origins: list[str]
     public_config: dict[str, Any]
+    default_locale: str = DEFAULT_LOCALE
+    supported_locales: tuple[str, ...] = (DEFAULT_LOCALE,)
 
 
 def _row(row) -> WebchatConnection | None:
@@ -37,6 +41,8 @@ def _row(row) -> WebchatConnection | None:
         row.tenant_id,
         valid_origins(config.get("allowed_origins"), allow_wildcard=allow_wildcard),
         {k: config[k] for k in PUBLIC_CONFIG_KEYS if k in config},
+        default_locale=row.default_locale or DEFAULT_LOCALE,
+        supported_locales=tuple(row.supported_locales or (DEFAULT_LOCALE,)),
     )
 
 

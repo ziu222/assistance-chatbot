@@ -6,6 +6,7 @@
 import {
   buildFrameUrl,
   createEventBus,
+  parseLoaderLang,
   parseLoaderOptions,
   replayQueue,
   resolveInlineContainer,
@@ -47,6 +48,7 @@ type AtlasWindow = Window & {
     let frame: HTMLIFrameElement | null = null;
     let isOpen = false;
     let button: HTMLButtonElement | null = null;
+    let currentLang = opts.lang;
 
     if (isInline && inlineTarget) {
       root.innerHTML = `
@@ -58,7 +60,7 @@ type AtlasWindow = Window & {
       frame = document.createElement("iframe");
       frame.className = "frame";
       frame.title = opts.label;
-      frame.src = buildFrameUrl(origin, key, opts.lang);
+      frame.src = buildFrameUrl(origin, key, currentLang);
       frame.setAttribute("referrerpolicy", "strict-origin");
       root.appendChild(frame);
       isOpen = true;
@@ -101,7 +103,7 @@ type AtlasWindow = Window & {
       frame = document.createElement("iframe");
       frame.className = "frame";
       frame.title = opts.label;
-      frame.src = buildFrameUrl(origin, key, opts.lang);
+      frame.src = buildFrameUrl(origin, key, currentLang);
       frame.setAttribute("referrerpolicy", "strict-origin");
       root.insertBefore(frame, button);
       return frame;
@@ -147,10 +149,18 @@ type AtlasWindow = Window & {
       else if (e.data?.type === "atlas:unread" && !isOpen) bus.emit("unread");
     });
 
+    const setLocale = (code: string) => {
+      const next = parseLoaderLang(code);
+      if (next === null && code.trim().toLowerCase() !== "auto") return;
+      currentLang = next;
+      frame?.contentWindow?.postMessage({ type: "atlas:set_locale", locale: next ?? "auto" }, origin);
+    };
+
     const api: AtlasChatApi = {
       open: () => setOpen(true),
       close: () => setOpen(false),
       toggle: () => setOpen(!isOpen),
+      setLocale,
       on: bus.on,
     };
     w.AtlasChat = api;

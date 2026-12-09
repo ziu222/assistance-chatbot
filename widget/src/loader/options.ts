@@ -1,7 +1,7 @@
 // Hàm thuần cho loader: phân tích thuộc tính data-*, hàng đợi gọi sớm và event bus không chứa PII.
 
 export type LoaderPosition = "left" | "right";
-export type LoaderLang = "vi" | "en";
+export type LoaderLang = "vi" | "en" | "ja";
 export type LoaderMode = "floating" | "inline";
 export type AtlasChatEvent = "open" | "close" | "unread";
 
@@ -20,11 +20,20 @@ export type AtlasChatApi = {
   open: () => void;
   close: () => void;
   toggle: () => void;
+  setLocale: (code: string) => void;
   on: (event: AtlasChatEvent, listener: () => void) => () => void;
 };
 
 const VALID_EVENTS = new Set<AtlasChatEvent>(["open", "close", "unread"]);
+const VALID_LANGS = new Set<string>(["vi", "en", "ja"]);
 const SAFE_HEIGHT_RE = /^\d{2,4}(px|vh|%)$/;
+
+export function parseLoaderLang(raw: string | undefined): LoaderLang | null {
+  if (!raw) return null;
+  const sub = raw.trim().toLowerCase().replace("_", "-").split("-")[0];
+  if (sub === "auto") return null;
+  return VALID_LANGS.has(sub) ? (sub as LoaderLang) : null;
+}
 
 export function parseLoaderOptions(dataset: Record<string, string | undefined>): LoaderOptions {
   const label = (dataset.label || "").trim() || "Chat";
@@ -35,8 +44,7 @@ export function parseLoaderOptions(dataset: Record<string, string | undefined>):
       ? Math.max(0, Math.min(200, Math.round(rawOffset)))
       : 20;
   const open = dataset.open === "true";
-  const lang: LoaderLang | null =
-    dataset.lang === "vi" || dataset.lang === "en" ? dataset.lang : null;
+  const lang = parseLoaderLang(dataset.lang);
   const mode: LoaderMode = dataset.mode === "inline" ? "inline" : "floating";
   const target = (dataset.target || "").trim() || null;
   const rawHeight = (dataset.height || "").trim().toLowerCase();
@@ -98,6 +106,7 @@ export function replayQueue(api: AtlasChatApi, queue: unknown): void {
     if (method === "open") api.open();
     else if (method === "close") api.close();
     else if (method === "toggle") api.toggle();
+    else if (method === "setLocale" && typeof args[0] === "string") api.setLocale(args[0]);
     else if (method === "on" && typeof args[0] === "string" && typeof args[1] === "function") {
       api.on(args[0] as AtlasChatEvent, args[1] as () => void);
     }

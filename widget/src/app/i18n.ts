@@ -23,9 +23,10 @@ const vi = {
   askStaffFailed: "Chưa báo được nhân viên, thử lại sau.",
 };
 
-type Strings = typeof vi;
+export type WidgetStrings = typeof vi;
+export type WidgetLocale = "vi" | "en" | "ja";
 
-const en: Strings = {
+const en: WidgetStrings = {
   title: "Live support",
   close: "Close chat",
   log: "Messages",
@@ -50,12 +51,34 @@ const en: Strings = {
   askStaffFailed: "Couldn't reach the team, please try again later.",
 };
 
-const urlLang =
-  typeof location !== "undefined" ? new URLSearchParams(location.search).get("lang") : null;
-export const lang: "vi" | "en" =
-  urlLang === "vi" || urlLang === "en"
-    ? urlLang
-    : navigator.language?.toLowerCase().startsWith("en")
-      ? "en"
-      : "vi";
-export const t: Strings = lang === "en" ? en : vi;
+const SUPPORTED = new Set<string>(["vi", "en", "ja"]);
+
+export function normalizeWidgetLocale(raw: string | null | undefined): WidgetLocale | null {
+  if (!raw) return null;
+  const sub = raw.trim().toLowerCase().replace("_", "-").split("-")[0];
+  return SUPPORTED.has(sub) ? (sub as WidgetLocale) : null;
+}
+
+export function detectInitialLocale(
+  search: string = typeof location !== "undefined" ? location.search : "",
+  browserLang: string | undefined = typeof navigator !== "undefined" ? navigator.language : undefined,
+): WidgetLocale {
+  const fromUrl = normalizeWidgetLocale(new URLSearchParams(search).get("lang"));
+  if (fromUrl) return fromUrl;
+  const fromBrowser = normalizeWidgetLocale(browserLang);
+  return fromBrowser ?? "vi";
+}
+
+export function syncStrings(locale: WidgetLocale): WidgetStrings {
+  return locale === "en" ? en : vi;
+}
+
+export async function loadStrings(locale: WidgetLocale): Promise<WidgetStrings> {
+  if (locale === "vi") return vi;
+  if (locale === "en") return en;
+  const mod = await import("./locales/ja");
+  return mod.ja;
+}
+
+export const lang: WidgetLocale = detectInitialLocale();
+export const t: WidgetStrings = syncStrings(lang);

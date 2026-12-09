@@ -46,6 +46,8 @@ from app.modules.integration.infrastructure.webchat.token import (
     VisitorClaims,
 )
 from app.shared.application.errors import TransientDatabaseError
+from app.shared.domain.locale_pack import primary_language_subtag
+from app.shared.domain.localized_text import resolve_localized_text
 from app.shared.domain.tenant import TenantContext
 from app.shared.infrastructure.metrics import INBOUND_MESSAGES
 from app.shared.infrastructure.rate_limit import hashed
@@ -78,6 +80,7 @@ class SessionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     public_key: str = Field(min_length=1, max_length=64)
     token: str | None = Field(default=None, max_length=2048)
+    locale_hint: str | None = Field(default=None, max_length=32)
 
 
 class MessageIn(BaseModel):
@@ -265,7 +268,26 @@ async def create_session(body: SessionIn, request: Request) -> dict:
 
     # Không ghi DB: customer chỉ được tạo khi có tin đầu tiên (D10).
     token, expires_at = signer.issue(conn.tenant_id, conn.id, visitor_id or str(uuid4()))
-    return {"token": token, "expires_at": expires_at.isoformat(), "config": conn.public_config}
+    supported = {
+        sub for code in conn.supported_locales if (sub := primary_language_subtag(code)) is not None
+    }
+    hint = primary_language_subtag(body.locale_hint)
+    resolved_locale = hint if (hint and hint in supported) else conn.default_locale
+    public_config = dict(conn.public_config)
+    if "greeting" in public_config and isinstance(public_config["greeting"], (str, dict)):
+        resolved_greeting = resolve_localized_text(
+            public_config["greeting"],
+            locale=resolved_locale,
+            default_locale=conn.default_locale,
+        )
+        if resolved_greeting is not None:
+            public_config["greeting"] = resolved_greeting
+    return {
+        "token": token,
+        "expires_at": expires_at.isoformat(),
+        "locale": resolved_locale,
+        "config": public_config,
+    }
 
 
 @router.post("/public/webchat/v1/messages")
