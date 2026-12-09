@@ -22,6 +22,7 @@ class VisitorClaims:
     connection_id: UUID
     visitor_id: str
     expires_at: datetime
+    locale_hint: str | None = None
 
 
 class TokenSigner:
@@ -35,17 +36,24 @@ class TokenSigner:
         self._ttl = ttl_seconds
 
     def issue(
-        self, tenant_id: UUID | str, connection_id: UUID | str, visitor_id: str
+        self,
+        tenant_id: UUID | str,
+        connection_id: UUID | str,
+        visitor_id: str,
+        *,
+        locale_hint: str | None = None,
     ) -> tuple[str, datetime]:
         now = int(time.time())
         exp = now + self._ttl
-        payload = {
+        payload: dict[str, object] = {
             "tid": str(tenant_id),
             "cid": str(connection_id),
             "vid": visitor_id,
             "iat": now,
             "exp": exp,
         }
+        if locale_hint:
+            payload["loc"] = locale_hint
         token = jwt.encode(
             payload, self._secrets[self._kid], algorithm=ALGORITHM, headers={"kid": self._kid}
         )
@@ -63,11 +71,18 @@ class TokenSigner:
             )
             if not isinstance(claims["vid"], str) or not claims["vid"]:
                 raise InvalidToken("bad vid")
+            raw_loc = claims.get("loc")
+            locale_hint = (
+                raw_loc.strip()
+                if isinstance(raw_loc, str) and 2 <= len(raw_loc.strip()) <= 32
+                else None
+            )
             return VisitorClaims(
                 UUID(claims["tid"]),
                 UUID(claims["cid"]),
                 claims["vid"],
                 datetime.fromtimestamp(claims["exp"], UTC),
+                locale_hint=locale_hint,
             )
         except InvalidToken:
             raise

@@ -20,12 +20,6 @@ import { formatTime } from "../../shared/lib/format";
 import { ConversationOrderBanner } from "./ConversationOrderBanner";
 import { LinkedCustomersBar } from "./LinkedCustomersBar";
 
-const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
-  pending: "Đang chuyển…",
-  delivered: "Đã giao",
-  failed: "Gửi thất bại",
-};
-
 export function ConversationWorkspace({
   conversationId,
   canManage = false,
@@ -35,7 +29,12 @@ export function ConversationWorkspace({
   canManage?: boolean;
   onSelectConversation?: (id: string) => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const deliveryStatusLabels: Record<DeliveryStatus, string> = {
+    pending: t.inbox.deliveryPending,
+    delivered: t.inbox.deliveryDelivered,
+    failed: t.inbox.deliveryFailed,
+  };
   const availableLocales = useAvailableLocales();
   const conversation = useConversation(conversationId);
   const timeline = useTimeline(conversationId);
@@ -86,7 +85,9 @@ export function ConversationWorkspace({
     <section className="workspace" aria-label={`Hội thoại với ${c.customer.display_name}`}>
       <header className="ws-head">
         <h2>{c.customer.display_name}</h2>
-        <span className={`status ${c.status}`}>{c.status === "open" ? "Đang mở" : "Đã đóng"}</span>
+        <span className={`status ${c.status}`}>
+          {c.status === "open" ? t.inbox.statusOpen : t.inbox.statusClosed}
+        </span>
         <span className={`channel-badge channel-${c.connection.provider}`}>
           {channelLabel(c.connection.provider)}
         </span>
@@ -112,7 +113,7 @@ export function ConversationWorkspace({
         <span className={`handling ${c.handling}`}>Đang: {handlingLabel(c.handling)}</span>
         {c.handling === "bot" && c.status === "open" && (
           <button type="button" className="link" disabled={flag.isPending} onClick={() => flag.mutate()}>
-            Đánh dấu cần xử lý
+            {t.inbox.flagHandoff}
           </button>
         )}
         {c.handling !== "bot" && c.status === "open" && (
@@ -122,7 +123,7 @@ export function ConversationWorkspace({
             disabled={returnToBot.isPending}
             onClick={() => returnToBot.mutate(c.version)}
           >
-            Trả lại cho bot
+            {t.inbox.returnToBot}
           </button>
         )}
         {c.status === "open" ? (
@@ -132,7 +133,7 @@ export function ConversationWorkspace({
             disabled={closeConv.isPending}
             onClick={() => closeConv.mutate()}
           >
-            {closeConv.isPending ? "Đang đóng…" : "Đóng hội thoại"}
+            {closeConv.isPending ? t.inbox.closing : t.inbox.closeConversation}
           </button>
         ) : (
           <button
@@ -141,7 +142,7 @@ export function ConversationWorkspace({
             disabled={reopenConv.isPending}
             onClick={() => reopenConv.mutate()}
           >
-            {reopenConv.isPending ? "Đang mở…" : "Mở lại"}
+            {reopenConv.isPending ? t.inbox.reopening : t.inbox.reopenConversation}
           </button>
         )}
         {canManage && (
@@ -235,13 +236,13 @@ export function ConversationWorkspace({
               <time dateTime={m.occurred_at}>
                 {m.sender_type === "system" && "Tin tự động · "}
                 {m.sender_type === "bot" && "Trợ lý tự động · "}
-                {formatTime(m.occurred_at)}
+                {formatTime(m.occurred_at, undefined, locale)}
               </time>
-              {m.direction === "outbound" && m.delivery_status && m.delivery_status in DELIVERY_STATUS_LABELS && (
+              {m.direction === "outbound" && m.delivery_status && m.delivery_status in deliveryStatusLabels && (
                 <>
                   {" · "}
                   <span className={`delivery-status ${m.delivery_status}`}>
-                    {DELIVERY_STATUS_LABELS[m.delivery_status]}
+                    {deliveryStatusLabels[m.delivery_status]}
                   </span>
                 </>
               )}

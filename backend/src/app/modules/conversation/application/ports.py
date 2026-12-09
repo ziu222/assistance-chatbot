@@ -28,7 +28,12 @@ class ConversationStore(Protocol):
     ) -> Conversation | None: ...
 
     async def add_if_no_open(
-        self, ctx: TenantContext, customer_id: UUID, connection_id: UUID
+        self,
+        ctx: TenantContext,
+        customer_id: UUID,
+        connection_id: UUID,
+        *,
+        locale_hint: str | None = None,
     ) -> Conversation | None: ...
 
     async def record_message(

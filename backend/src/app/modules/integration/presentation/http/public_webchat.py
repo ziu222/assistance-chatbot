@@ -267,12 +267,17 @@ async def create_session(body: SessionIn, request: Request) -> dict:
             pass  # hết hạn/giả => visitor mới (thiết kế §7.1)
 
     # Không ghi DB: customer chỉ được tạo khi có tin đầu tiên (D10).
-    token, expires_at = signer.issue(conn.tenant_id, conn.id, visitor_id or str(uuid4()))
     supported = {
         sub for code in conn.supported_locales if (sub := primary_language_subtag(code)) is not None
     }
     hint = primary_language_subtag(body.locale_hint)
     resolved_locale = hint if (hint and hint in supported) else conn.default_locale
+    token, expires_at = signer.issue(
+        conn.tenant_id,
+        conn.id,
+        visitor_id or str(uuid4()),
+        locale_hint=hint if (hint and hint in supported) else None,
+    )
     public_config = dict(conn.public_config)
     if "greeting" in public_config and isinstance(public_config["greeting"], (str, dict)):
         resolved_greeting = resolve_localized_text(
@@ -320,6 +325,7 @@ async def post_message(body: MessageIn, request: Request, visitor: CurrentVisito
         text=text,
         occurred_at=datetime.now(UTC),
         trace_id=request.state.trace_id,
+        locale_hint=visitor.claims.locale_hint,
     )
     factory = request.app.state.session_factory
     try:

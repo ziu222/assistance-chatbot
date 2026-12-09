@@ -5,14 +5,8 @@ import {
   channelLabel,
   type ChannelProvider,
 } from "../../entities/conversation/channel";
-import { formatLocaleBadge } from "../../shared/i18n";
+import { formatLocaleBadge, useI18n } from "../../shared/i18n";
 import { formatTime } from "../../shared/lib/format";
-
-const STATUS_FILTERS: { id: ConversationStatusFilter; label: string }[] = [
-  { id: "open", label: "Đang mở" },
-  { id: "closed", label: "Đã đóng" },
-  { id: null, label: "Tất cả" },
-];
 
 type Props = {
   selectedId: string | null;
@@ -22,9 +16,15 @@ type Props = {
 };
 
 export function ConversationList({ selectedId, onSelect, provider, onProviderChange }: Props) {
+  const { locale, t } = useI18n();
   const [status, setStatus] = useState<ConversationStatusFilter>("open");
   const { conversations, isPending, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useConversationList(provider, status);
+  const statusFilters: { id: ConversationStatusFilter; label: string }[] = [
+    { id: "open", label: t.inbox.statusOpen },
+    { id: "closed", label: t.inbox.statusClosed },
+    { id: null, label: t.inbox.statusAll },
+  ];
 
   return (
     <>
@@ -42,7 +42,7 @@ export function ConversationList({ selectedId, onSelect, provider, onProviderCha
         ))}
       </div>
       <div className="channel-filter" role="group" aria-label="Lọc theo trạng thái">
-        {STATUS_FILTERS.map((f) => (
+        {statusFilters.map((f) => (
           <button
             key={f.id ?? "all"}
             type="button"
@@ -55,19 +55,19 @@ export function ConversationList({ selectedId, onSelect, provider, onProviderCha
         ))}
       </div>
       {isPending ? (
-        <p className="state">Đang tải hội thoại…</p>
+        <p className="state">{t.inbox.loadingConversations}</p>
       ) : isError ? (
         <p className="state error" role="alert">
-          Không tải được danh sách.{" "}
+          {t.inbox.loadError}{" "}
           <button type="button" className="link" onClick={() => void refetch()}>
-            Thử lại
+            {t.inbox.retry}
           </button>
         </p>
       ) : !conversations.length ? (
         <p className="state">
           {provider
             ? `Chưa có hội thoại nào từ ${channelLabel(provider)}.`
-            : "Chưa có hội thoại nào. Tin từ widget sẽ hiện ở đây."}
+            : t.inbox.emptyAll}
         </p>
       ) : (
         <nav aria-label="Danh sách hội thoại">
@@ -92,7 +92,9 @@ export function ConversationList({ selectedId, onSelect, provider, onProviderCha
                         {formatLocaleBadge(c.locale)}
                       </span>
                     )}
-                    <time dateTime={c.last_message_at ?? undefined}>{formatTime(c.last_message_at)}</time>
+                    <time dateTime={c.last_message_at ?? undefined}>
+                      {formatTime(c.last_message_at, undefined, locale)}
+                    </time>
                   </span>
                   <span className="conv-bottom">
                     <span className="preview">{c.last_message_preview}</span>
@@ -108,7 +110,7 @@ export function ConversationList({ selectedId, onSelect, provider, onProviderCha
           </ul>
           {hasNextPage && (
             <button type="button" className="more" onClick={() => void fetchNextPage()} disabled={isFetchingNextPage}>
-              {isFetchingNextPage ? "Đang tải…" : "Tải thêm"}
+              {isFetchingNextPage ? t.inbox.loadingMore : t.inbox.loadMore}
             </button>
           )}
         </nav>

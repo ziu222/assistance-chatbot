@@ -25,6 +25,18 @@ def test_roundtrip():
     v = signer.verify(token)
     assert (str(v.tenant_id), str(v.connection_id), v.visitor_id) == (c["tid"], c["cid"], c["vid"])
     assert v.expires_at == expires_at
+    assert v.locale_hint is None
+
+
+def test_roundtrip_with_locale_hint():
+    c = _claims()
+    token, _ = signer.issue(c["tid"], c["cid"], c["vid"], locale_hint="en")
+    v = signer.verify(token)
+    assert v.locale_hint == "en"
+
+    # Legacy tokens without "loc" claim still verify with locale_hint=None
+    legacy = _forge(_valid_payload())
+    assert signer.verify(legacy).locale_hint is None
 
 
 def test_rotated_old_key_still_verifies():

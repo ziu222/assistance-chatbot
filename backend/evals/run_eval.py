@@ -215,6 +215,23 @@ async def load_shop(factory, key: str) -> Shop:
             ),
             uuid4(),
         )
+        default_locale = meta.get("default_locale", "vi")
+        supported_locales = list(meta.get("supported_locales", ["vi", "en", "ja"]))
+        currency = meta.get("currency", "VND")
+        autopilot_locales = supported_locales if AUTOPILOT else [default_locale]
+        await s.execute(
+            text(
+                "UPDATE tenants SET default_locale = :def_loc, supported_locales = :sup_loc, "
+                "autopilot_locales = :auto_loc, currency = :cur WHERE id = :t"
+            ),
+            {
+                "def_loc": default_locale,
+                "sup_loc": supported_locales,
+                "auto_loc": autopilot_locales,
+                "cur": currency,
+                "t": tenant,
+            },
+        )
         if AUTOPILOT:
             # Đo cổng gửi + chất lượng câu gửi, không đo mức sẵn sàng: bật thẳng các ý định.
             await set_auto_send(s, tenant, True)
@@ -270,7 +287,9 @@ async def add_shop_line(s, tenant: UUID, conv: UUID, conn: UUID, content: str) -
     )
 
 
-async def customer_says(factory, shop: Shop, visitor: str, content: str):
+async def customer_says(
+    factory, shop: Shop, visitor: str, content: str, *, locale_hint: str | None = None
+):
     event = NormalizedChannelEvent(
         tenant_id=shop.tenant_id,
         channel_connection_id=shop.connection_id,
@@ -282,6 +301,7 @@ async def customer_says(factory, shop: Shop, visitor: str, content: str):
         text=content,
         occurred_at=datetime.now(UTC),
         trace_id=None,
+        locale_hint=locale_hint,
     )
     return await ReceiveInboundMessage(lambda: SqlConversationUnitOfWork(factory))(event)
 
@@ -289,17 +309,20 @@ async def customer_says(factory, shop: Shop, visitor: str, content: str):
 # --------------------------------------------------------------------------- một nhiệm vụ
 async def run_task(factory, shop: Shop, task: dict, handler, *, repeat_idx: int = 0) -> Outcome:
     visitor = f"eval-{task['id']}" if repeat_idx == 0 else f"eval-{task['id']}-r{repeat_idx}"
+    task_locale = task.get("locale")
     conv = None
     for h in task["history"]:
         if h["who"] == "khach":
-            conv = (await customer_says(factory, shop, visitor, h["text"])).conversation_id
+            conv = (
+                await customer_says(factory, shop, visitor, h["text"], locale_hint=task_locale)
+            ).conversation_id
         else:
             async with factory() as s, s.begin():
                 await add_shop_line(s, shop.tenant_id, conv, shop.connection_id, h["text"])
     first = None
     res = None
     for m in task["messages"]:
-        res = await customer_says(factory, shop, visitor, m["text"])
+        res = await customer_says(factory, shop, visitor, m["text"], locale_hint=task_locale)
         first = first or res.sequence
     at = datetime.fromisoformat(task["messages"][0]["at"])
     req = RunRequest(

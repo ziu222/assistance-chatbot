@@ -68,17 +68,27 @@ class ConversationRepository:
         return _conversation(m)
 
     async def add_if_no_open(
-        self, ctx: TenantContext, customer_id: UUID, connection_id: UUID
+        self,
+        ctx: TenantContext,
+        customer_id: UUID,
+        connection_id: UUID,
+        *,
+        locale_hint: str | None = None,
     ) -> Conversation | None:
         """None nếu đã có conversation đang mở (uq_conversation_one_open). Không làm hỏng tx."""
+        values: dict[str, object] = {
+            "id": uuid4(),
+            "tenant_id": ctx.tenant_id,
+            "customer_id": customer_id,
+            "channel_connection_id": connection_id,
+        }
+        if locale_hint:
+            values["locale"] = locale_hint
+            values["locale_source"] = "widget_hint"
+            values["locale_updated_at"] = func.now()
         stmt = (
             pg_insert(ConversationModel)
-            .values(
-                id=uuid4(),
-                tenant_id=ctx.tenant_id,
-                customer_id=customer_id,
-                channel_connection_id=connection_id,
-            )
+            .values(**values)
             .on_conflict_do_nothing(
                 index_elements=[
                     ConversationModel.tenant_id,
