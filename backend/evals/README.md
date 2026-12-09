@@ -8,6 +8,7 @@
 | `escalation_demo.json`, `../scripts/eval_escalation.py` | Đo tín hiệu leo thang (bước 2.10) |
 | `handoff_summary/`, `run_handoff_summary_eval.py` | Đo tóm tắt ticket 3 dòng (`HandoffSummaryWorker`): định dạng, độ phủ ý, không bịa giá, không lộ SĐT, chống prompt injection |
 | `brand_voice/`, `run_brand_voice_eval.py` | Đo tuân thủ giọng thương hiệu `<brand_voice>` (xưng hô, từ cấm, emoji, không chép giá/chính sách từ câu mẫu, giữ `grounded`) |
+| `pipeline/`, `run_pipeline_eval.py` | Đo thông số hiệu năng & vận hành toàn pipeline (`ingest`, `policy`, `agent`, `autopilot`, từng bước `agent_run_steps`, cache hit rate, tool error/zero-record rate, throughput, SLA gate & so sánh hồi quy) |
 
 ```text
 # Không gọi mạng (kiểm harness):
