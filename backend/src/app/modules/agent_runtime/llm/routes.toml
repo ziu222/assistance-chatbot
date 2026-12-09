@@ -6,6 +6,11 @@
 
 [[routes.classify.targets]]
 provider = "anthropic"
+model = "claude-haiku-5-5"
+max_tokens = 1024
+
+[[routes.classify.targets]]
+provider = "anthropic"
 model = "claude-sonnet-5"
 effort = "low"
 max_tokens = 2048
@@ -18,7 +23,7 @@ max_tokens = 512
 [[routes.draft.targets]]
 provider = "anthropic"
 model = "claude-sonnet-5"
-effort = "medium"
+effort = "low"
 max_tokens = 4096
 
 [[routes.draft.targets]]
