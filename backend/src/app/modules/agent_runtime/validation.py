@@ -9,6 +9,7 @@ from collections.abc import Iterable
 
 from app.modules.agent_runtime.schemas import DraftOut, Source
 from app.modules.orders.domain.order_flow import claims_order_placed
+from app.shared.domain.currency import DEFAULT_CURRENCY
 from app.shared.domain.text import extract_amounts, fold
 
 MAX_REPLY = 1200
@@ -67,6 +68,8 @@ def validate_draft(
     valid_sources: set[tuple[str, str]],
     known_amounts: set[int],
     known_urls: frozenset[str] = frozenset(),
+    currency: str = DEFAULT_CURRENCY,
+    locale: str | None = None,
 ) -> list[str]:
     """Danh sách vấn đề (rỗng = hợp lệ).
 
@@ -83,8 +86,8 @@ def validate_draft(
         problems.append("url_or_html")
     if not 1 <= len(draft.reply.strip()) <= MAX_REPLY:
         problems.append("length")
-    if not extract_amounts(draft.reply) <= known_amounts:
+    if not extract_amounts(draft.reply, currency=currency) <= known_amounts:
         problems.append("amount_mismatch")
-    if claims_order_placed(draft.reply):  # chỉ nhân viên xác nhận đơn (ADR-0035)
+    if claims_order_placed(draft.reply, locale=locale):  # chỉ nhân viên xác nhận đơn (ADR-0035)
         problems.append("order_claim")
     return problems

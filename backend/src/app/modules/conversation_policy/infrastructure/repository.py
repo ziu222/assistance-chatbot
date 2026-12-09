@@ -132,6 +132,10 @@ class ConversationForPolicy:
     status: str
     shop_name: str
     provider: str
+    locale: str | None = None
+    locale_source: str = "default"
+    default_locale: str = "vi"
+    supported_locales: tuple[str, ...] = ("vi",)
 
 
 async def lock_conversation(
@@ -142,7 +146,9 @@ async def lock_conversation(
     row = (
         await s.execute(
             text(
-                "SELECT c.handling, c.status, t.name, cc.provider FROM conversations c "
+                "SELECT c.handling, c.status, t.name, cc.provider, "
+                "c.locale, c.locale_source, t.default_locale, t.supported_locales "
+                "FROM conversations c "
                 "JOIN tenants t ON t.id = c.tenant_id "
                 "JOIN channel_connections cc ON cc.tenant_id = c.tenant_id "
                 "  AND cc.id = c.channel_connection_id "
@@ -151,7 +157,36 @@ async def lock_conversation(
             {"t": tenant_id, "c": conversation_id},
         )
     ).first()
-    return ConversationForPolicy(*row) if row else None
+    if row is None:
+        return None
+    return ConversationForPolicy(
+        handling=row[0],
+        status=row[1],
+        shop_name=row[2],
+        provider=row[3],
+        locale=row[4],
+        locale_source=row[5] or "default",
+        default_locale=row[6] or "vi",
+        supported_locales=tuple(row[7] or ("vi",)),
+    )
+
+
+async def update_conversation_locale(
+    s: AsyncSession,
+    tenant_id: UUID,
+    conversation_id: UUID,
+    *,
+    locale: str,
+    source: str,
+    now: datetime,
+) -> None:
+    await s.execute(
+        text(
+            "UPDATE conversations SET locale = :loc, locale_source = :src, "
+            "locale_updated_at = :now WHERE tenant_id = :t AND id = :c"
+        ),
+        {"loc": locale, "src": source, "now": now, "t": tenant_id, "c": conversation_id},
+    )
 
 
 async def customer_texts(

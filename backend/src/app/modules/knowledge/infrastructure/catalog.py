@@ -164,15 +164,39 @@ async def record_sync_run(
 
 
 async def search_catalog(
-    s: AsyncSession, tenant_id: UUID, query: str, limit: int
+    s: AsyncSession,
+    tenant_id: UUID,
+    query: str,
+    limit: int,
+    *,
+    catalog_query: str | None = None,
 ) -> list[CatalogItem]:
     """Tìm không dấu bằng trigram: `q <% search_text` khớp q với một đoạn bất kỳ của tên/mô tả.
 
     Khách hay hỏi thẳng theo mã ("Mã TE-076 còn không"): câu hỏi chứa SKU thì sản phẩm đó luôn
-    khớp và đứng đầu. So trong SQL nên không cần dựng lại `search_text` của dữ liệu cũ."""
+    khớp và đứng đầu. Khi có `catalog_query` (dịch sang ngôn ngữ catalog, thiết kế 07 §6.2),
+    tìm hợp nhất cả hai truy vấn và sắp theo độ tương đồng cao nhất."""
     q = fold(query)
-    if not q:
+    cq = fold(catalog_query) if catalog_query else ""
+    if not q and not cq:
         return []
+    if not q:
+        q, cq = cq, ""
+    if cq and cq != q:
+        rows = await s.execute(
+            text(
+                f"SELECT {_COLUMNS} FROM catalog_items "
+                "WHERE tenant_id = :t AND active "
+                "AND (:q <% search_text OR strpos(:q, lower(sku)) > 0 "
+                "  OR :cq <% search_text OR strpos(:cq, lower(sku)) > 0) "
+                "ORDER BY (strpos(:q, lower(sku)) > 0 OR strpos(:cq, lower(sku)) > 0) DESC, "
+                "GREATEST("
+                "word_similarity(:q, search_text), word_similarity(:cq, search_text)"
+                ") DESC, name LIMIT :limit"
+            ),
+            {"t": tenant_id, "q": q, "cq": cq, "limit": limit},
+        )
+        return [CatalogItem(*r) for r in rows]
     rows = await s.execute(
         text(
             f"SELECT {_COLUMNS} FROM catalog_items "
