@@ -34,6 +34,7 @@ import { TracePage } from "../pages/trace/TracePage";
 import { I18nProvider, normalizeUiLocale, UI_LOCALES, useI18n } from "../shared/i18n";
 import { useEventSignals } from "../shared/lib/useEventSignals";
 import { cn, useTheme } from "../shared/ui";
+import { WorkspaceStatusBanner } from "../processes/workspace-readiness/WorkspaceStatusBanner";
 
 // Màn hình, hội thoại và run đang chọn nằm trên URL để reload/chia sẻ link giữ nguyên chỗ.
 export type View =
@@ -353,6 +354,8 @@ function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
             </button>
           </div>
         </header>
+
+        <WorkspaceStatusBanner canManage={canManage} onNavigate={go} />
 
         <div className="atlas-shell-content min-h-0 flex-1 overflow-hidden">
           {view === "inbox" && (
