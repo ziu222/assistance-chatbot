@@ -1,11 +1,16 @@
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useConversationList, type ConversationStatusFilter } from "../../entities/conversation/api";
+import {
+  useConversationList,
+  type ConversationQueueFilter,
+  type ConversationStatusFilter,
+} from "../../entities/conversation/api";
 import {
   CHANNEL_FILTERS,
   channelLabel,
   type ChannelProvider,
 } from "../../entities/conversation/channel";
+import { useWorkbenchSummary } from "../../processes/service-desk-workbench/api";
 import { formatLocaleBadge, useI18n } from "../../shared/i18n";
 import { formatTime } from "../../shared/lib/format";
 import { Skeleton } from "../../shared/ui";
@@ -28,14 +33,23 @@ function initialsOf(name: string): string {
 export function ConversationList({ selectedId, onSelect, provider, onProviderChange }: Props) {
   const { locale, t } = useI18n();
   const [status, setStatus] = useState<ConversationStatusFilter>("open");
+  const [queue, setQueue] = useState<ConversationQueueFilter>(null);
   const [query, setQuery] = useState("");
+  const summary = useWorkbenchSummary().data;
   const { conversations, isPending, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
-    useConversationList(provider, status);
+    useConversationList(provider, status, queue);
 
   const statusFilters: { id: ConversationStatusFilter; label: string }[] = [
     { id: "open", label: t.inbox.statusOpen },
     { id: "closed", label: t.inbox.statusClosed },
     { id: null, label: t.inbox.statusAll },
+  ];
+
+  const queueFilters: { id: ConversationQueueFilter; label: string; count?: number }[] = [
+    { id: null, label: "Tất cả", count: summary?.all_open },
+    { id: "needs_attention", label: "Cần xử lý", count: summary?.needs_attention },
+    { id: "pending_orders", label: "Có đơn chờ", count: summary?.pending_orders },
+    { id: "ai_handling", label: "Trợ lý AI", count: summary?.ai_handling },
   ];
 
   const filtered = useMemo(() => {
@@ -82,12 +96,33 @@ export function ConversationList({ selectedId, onSelect, provider, onProviderCha
               type="button"
               className={status === f.id ? "active" : ""}
               aria-pressed={status === f.id}
-              onClick={() => setStatus(f.id)}
+              onClick={() => {
+                setStatus(f.id);
+                if (f.id === "closed") setQueue(null);
+              }}
             >
               {f.label}
             </button>
           ))}
         </div>
+        {status !== "closed" && (
+          <div className="channel-filter !px-0 !pt-1.5" role="group" aria-label="Hàng đợi xử lý">
+            {queueFilters.map((q) => (
+              <button
+                key={q.id ?? "all-queues"}
+                type="button"
+                className={queue === q.id ? "active" : ""}
+                aria-pressed={queue === q.id}
+                onClick={() => setQueue(q.id)}
+              >
+                {q.label}
+                {typeof q.count === "number" && q.count > 0 && (
+                  <span className="ml-1 tabular-nums opacity-80">({q.count})</span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {isPending ? (

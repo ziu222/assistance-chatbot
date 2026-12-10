@@ -82,12 +82,20 @@ def _uow(request: Request):
     return lambda: SqlConversationUnitOfWork(factory)
 
 
+@router.get("/workbench-summary")
+async def get_workbench_summary(request: Request, actor: CurrentStaff) -> dict:
+    ctx = _ctx(actor, "conversation.read")
+    async with request.app.state.session_factory() as s:
+        return await queries.workbench_summary(s, ctx)
+
+
 @router.get("")
 async def list_conversations(
     request: Request,
     actor: CurrentStaff,
     status: Literal["open", "closed"] | None = None,
     provider: Literal["webchat", "messenger", "zalo_oa"] | None = None,
+    queue: Literal["needs_attention", "pending_orders", "ai_handling"] | None = None,
     cursor: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
 ) -> dict:
@@ -95,11 +103,29 @@ async def list_conversations(
     async with request.app.state.session_factory() as s:
         try:
             rows, next_cursor = await queries.list_conversations(
-                s, ctx, status=status, provider=provider, cursor=cursor, limit=limit
+                s,
+                ctx,
+                status=status,
+                provider=provider,
+                queue=queue,
+                cursor=cursor,
+                limit=limit,
             )
         except queries.InvalidCursor as exc:
             raise ApiError(422, "invalid_request", "Invalid cursor") from exc
     return {"items": [queries.conversation_json(r) for r in rows], "next_cursor": next_cursor}
+
+
+@router.get("/{conversation_id}/diagnostics")
+async def get_conversation_diagnostics(
+    conversation_id: UUID, request: Request, actor: CurrentStaff
+) -> dict:
+    ctx = _ctx(actor, "conversation.read")
+    async with request.app.state.session_factory() as s:
+        diag = await queries.get_conversation_diagnostics(s, ctx, conversation_id)
+    if diag is None:
+        raise _not_found()
+    return queries.diagnostics_json(diag)
 
 
 @router.get("/{conversation_id}")

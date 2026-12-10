@@ -21,10 +21,10 @@ async def load_workspace_snapshot(s: AsyncSession, tenant_id: UUID) -> Workspace
                     WHERE tenant_id = :t AND status = 'active') AS active_channels,
                   (SELECT count(*) FROM faq_entries
                     WHERE tenant_id = :t AND status <> 'archived')
-                  + (SELECT count(*) FROM doc_entries
+                  + (SELECT count(*) FROM knowledge_docs
                     WHERE tenant_id = :t AND status <> 'archived')
                   + (SELECT count(*) FROM catalog_items
-                    WHERE tenant_id = :t AND status <> 'archived') AS knowledge_items,
+                    WHERE tenant_id = :t AND active = true) AS knowledge_items,
                   EXISTS(SELECT 1 FROM tenant_policy WHERE tenant_id = :t) AS has_policy,
                   COALESCE(
                     (SELECT auto_send FROM tenant_policy WHERE tenant_id = :t),

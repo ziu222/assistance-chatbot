@@ -1,12 +1,18 @@
 """Read model của inbox: SQL thẳng, mọi truy vấn lọc tenant_id từ session nhân viên."""
 
 import base64
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.inbox.domain.diagnostics import (
+    ConversationDiagnostics,
+    ConversationDiagnosticsInput,
+    LatestRunSummary,
+    evaluate_conversation_diagnostics,
+)
 from app.modules.outbound.domain.channels import capabilities_for
 from app.shared.domain.tenant import TenantContext
 
@@ -91,6 +97,7 @@ async def list_conversations(
     cursor: str | None,
     limit: int,
     provider: str | None = None,
+    queue: str | None = None,
 ) -> tuple[list, str | None]:
     sql = _SELECT + "AND c.last_message_at IS NOT NULL "  # chỉ hội thoại đã có tin
     params: dict = {"t": ctx.tenant_id, "limit": limit + 1}
@@ -100,6 +107,21 @@ async def list_conversations(
     if provider:
         sql += "AND ch.provider = :provider "
         params["provider"] = provider
+    if queue == "needs_attention":
+        sql += (
+            "AND c.status = 'open' AND (c.handling = 'waiting_human' "
+            "OR EXISTS (SELECT 1 FROM handoff_requests h "
+            "WHERE h.tenant_id = c.tenant_id AND h.conversation_id = c.id "
+            "AND h.status IN ('open', 'claimed'))) "
+        )
+    elif queue == "pending_orders":
+        sql += (
+            "AND EXISTS (SELECT 1 FROM order_requests o "
+            "WHERE o.tenant_id = c.tenant_id AND o.conversation_id = c.id "
+            "AND o.status = 'pending') "
+        )
+    elif queue == "ai_handling":
+        sql += "AND c.status = 'open' AND c.handling = 'bot' "
     if cursor:
         params["at"], params["cid"] = decode_cursor(cursor)
         sql += "AND (c.last_message_at, c.id) < (:at, :cid) "
@@ -111,6 +133,203 @@ async def list_conversations(
         encode_cursor(page[-1].last_message_at, page[-1].id) if len(rows) > limit else None
     )
     return page, next_cursor
+
+
+async def workbench_summary(s: AsyncSession, ctx: TenantContext) -> dict[str, int]:
+    """Đếm số lượng hội thoại theo từng hàng đợi nghiệp vụ trên bàn làm việc CSKH."""
+    row = (
+        await s.execute(
+            text(
+                """
+                SELECT
+                  count(*) FILTER (
+                    WHERE c.status = 'open' AND c.last_message_at IS NOT NULL
+                  ) AS all_open,
+                  count(*) FILTER (
+                    WHERE c.status = 'open' AND c.last_message_at IS NOT NULL
+                      AND (
+                        c.handling = 'waiting_human'
+                        OR EXISTS (
+                          SELECT 1 FROM handoff_requests h
+                          WHERE h.tenant_id = c.tenant_id
+                            AND h.conversation_id = c.id
+                            AND h.status IN ('open', 'claimed')
+                        )
+                      )
+                  ) AS needs_attention,
+                  count(*) FILTER (
+                    WHERE c.last_message_at IS NOT NULL
+                      AND EXISTS (
+                        SELECT 1 FROM order_requests o
+                        WHERE o.tenant_id = c.tenant_id
+                          AND o.conversation_id = c.id
+                          AND o.status = 'pending'
+                      )
+                  ) AS pending_orders,
+                  count(*) FILTER (
+                    WHERE c.status = 'open'
+                      AND c.last_message_at IS NOT NULL
+                      AND c.handling = 'bot'
+                  ) AS ai_handling,
+                  count(*) FILTER (
+                    WHERE c.status = 'closed' AND c.last_message_at IS NOT NULL
+                  ) AS closed
+                FROM conversations c
+                WHERE c.tenant_id = :t
+                """
+            ),
+            {"t": ctx.tenant_id},
+        )
+    ).one()
+    return {
+        "all_open": int(row.all_open),
+        "needs_attention": int(row.needs_attention),
+        "pending_orders": int(row.pending_orders),
+        "ai_handling": int(row.ai_handling),
+        "closed": int(row.closed),
+    }
+
+
+async def get_conversation_diagnostics(
+    s: AsyncSession,
+    ctx: TenantContext,
+    conversation_id: UUID,
+) -> ConversationDiagnostics | None:
+    """Nạp dữ liệu liên phân hệ và tính chẩn đoán trạng thái AI cho 1 hội thoại."""
+    row = (
+        await s.execute(
+            text(
+                """
+                SELECT
+                  c.status,
+                  c.handling,
+                  ch.provider,
+                  (SELECT max(m.occurred_at) FROM messages m
+                    WHERE m.tenant_id = c.tenant_id AND m.conversation_id = c.id
+                      AND m.sender_type = 'customer') AS last_customer_at,
+                  COALESCE(
+                    (SELECT ai_enabled FROM tenant_ai_settings WHERE tenant_id = c.tenant_id),
+                    false
+                  ) AS ai_enabled,
+                  COALESCE(
+                    (SELECT daily_cost_cap_micro FROM tenant_ai_settings
+                      WHERE tenant_id = c.tenant_id),
+                    0
+                  ) AS daily_cost_cap_micro,
+                  COALESCE(
+                    (SELECT sum(cost_micro) FROM usage_events
+                      WHERE tenant_id = c.tenant_id
+                        AND created_at >= date_trunc('day', now())),
+                    0
+                  ) AS spent_today_micro,
+                  a.mode AS agent_mode,
+                  COALESCE(
+                    (SELECT count(*) FROM autopilot_intents ai
+                      WHERE ai.tenant_id = c.tenant_id
+                        AND ai.agent_id = a.id
+                        AND ai.state = 'autopilot'),
+                    0
+                  ) AS autopilot_intents,
+                  (SELECT h.reason FROM handoff_requests h
+                    WHERE h.tenant_id = c.tenant_id
+                      AND h.conversation_id = c.id
+                      AND h.status IN ('open', 'claimed')
+                    ORDER BY h.created_at DESC
+                    LIMIT 1) AS open_handoff_reason,
+                  (SELECT count(*) FROM order_requests o
+                    WHERE o.tenant_id = c.tenant_id
+                      AND o.conversation_id = c.id
+                      AND o.status = 'pending') AS pending_order_count
+                FROM conversations c
+                JOIN channel_connections ch
+                  ON (ch.tenant_id, ch.id) = (c.tenant_id, c.channel_connection_id)
+                LEFT JOIN agents a
+                  ON a.tenant_id = c.tenant_id AND a.channel_connection_id = c.channel_connection_id
+                WHERE c.tenant_id = :t AND c.id = :id
+                """
+            ),
+            {"t": ctx.tenant_id, "id": conversation_id},
+        )
+    ).first()
+    if row is None:
+        return None
+
+    run_row = (
+        await s.execute(
+            text(
+                """
+                SELECT id, status, intents, started_at
+                FROM agent_runs
+                WHERE tenant_id = :t AND conversation_id = :id
+                ORDER BY started_at DESC
+                LIMIT 1
+                """
+            ),
+            {"t": ctx.tenant_id, "id": conversation_id},
+        )
+    ).first()
+
+    latest_run: LatestRunSummary | None = None
+    if run_row is not None:
+        intents = run_row.intents if isinstance(run_row.intents, list) else []
+        primary_intent = str(intents[0]) if intents else None
+        latest_run = LatestRunSummary(
+            id=run_row.id,
+            status=str(run_row.status),
+            intent=primary_intent,
+            started_at=run_row.started_at,
+        )
+
+    caps = capabilities_for(row.provider)
+    expires_at = (
+        row.last_customer_at + caps.reply_window
+        if caps is not None and caps.reply_window is not None and row.last_customer_at is not None
+        else None
+    )
+
+    return evaluate_conversation_diagnostics(
+        ConversationDiagnosticsInput(
+            conversation_status=row.status,
+            handling=row.handling,
+            provider=row.provider,
+            reply_window_expires_at=expires_at,
+            now=datetime.now(UTC),
+            ai_enabled=bool(row.ai_enabled),
+            daily_cost_cap_micro=int(row.daily_cost_cap_micro),
+            spent_today_micro=int(row.spent_today_micro),
+            agent_mode=row.agent_mode,
+            autopilot_intents=int(row.autopilot_intents),
+            open_handoff_reason=row.open_handoff_reason,
+            pending_order_count=int(row.pending_order_count),
+            latest_run=latest_run,
+        )
+    )
+
+
+def diagnostics_json(d: ConversationDiagnostics) -> dict:
+    return {
+        "automation_active": d.automation_active,
+        "status_code": d.status_code,
+        "reason_code": d.reason_code,
+        "reply_window_status": d.reply_window_status,
+        "reply_window_expires_at": (
+            d.reply_window_expires_at.isoformat() if d.reply_window_expires_at else None
+        ),
+        "open_handoff_reason": d.open_handoff_reason,
+        "pending_order_count": d.pending_order_count,
+        "latest_run": (
+            {
+                "id": str(d.latest_run.id),
+                "status": d.latest_run.status,
+                "intent": d.latest_run.intent,
+                "started_at": (
+                    d.latest_run.started_at.isoformat() if d.latest_run.started_at else None
+                ),
+            }
+            if d.latest_run
+            else None
+        ),
+    }
 
 
 async def get_conversation(s: AsyncSession, ctx: TenantContext, conversation_id: UUID):

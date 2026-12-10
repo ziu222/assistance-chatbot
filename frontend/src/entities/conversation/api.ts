@@ -4,24 +4,30 @@ import type { ChannelProvider } from "./channel";
 import { flattenPages, type Conversation, type ConversationPage } from "./list";
 
 export type ConversationStatusFilter = "open" | "closed" | null;
+export type ConversationQueueFilter = "needs_attention" | "pending_orders" | "ai_handling" | null;
 
 export const conversationKeys = {
   all: ["conversations"] as const,
-  list: (provider?: ChannelProvider | null, status?: ConversationStatusFilter) =>
-    ["conversations", provider ?? "all", status ?? "all"] as const,
+  list: (
+    provider?: ChannelProvider | null,
+    status?: ConversationStatusFilter,
+    queue?: ConversationQueueFilter,
+  ) => ["conversations", provider ?? "all", status ?? "all", queue ?? "all"] as const,
   detail: (id: string) => ["conversation", id] as const,
 };
 
 export function useConversationList(
   provider?: ChannelProvider | null,
   status: ConversationStatusFilter = "open",
+  queue: ConversationQueueFilter = null,
 ) {
   const query = useInfiniteQuery({
-    queryKey: conversationKeys.list(provider, status),
+    queryKey: conversationKeys.list(provider, status, queue),
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams({ limit: "30" });
       if (provider) params.set("provider", provider);
       if (status) params.set("status", status);
+      if (queue) params.set("queue", queue);
       if (pageParam) params.set("cursor", pageParam);
       return apiFetch<ConversationPage>(`/api/v1/conversations?${params.toString()}`);
     },
