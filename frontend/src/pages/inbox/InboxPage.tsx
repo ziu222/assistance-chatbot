@@ -14,6 +14,7 @@ export function InboxPage({
   onProviderChange,
   canManage = false,
   onNavigate,
+  onOpenTraceRun,
 }: {
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -21,6 +22,7 @@ export function InboxPage({
   onProviderChange: (provider: ChannelProvider | null) => void;
   canManage?: boolean;
   onNavigate?: (view: View) => void;
+  onOpenTraceRun?: (runId: string) => void;
 }) {
   const { t } = useI18n();
   const readiness = useWorkspaceReadiness();
@@ -43,6 +45,7 @@ export function InboxPage({
           conversationId={selectedId}
           canManage={canManage}
           onSelectConversation={onSelect}
+          onOpenTraceRun={onOpenTraceRun}
         />
       ) : (
         <section className="workspace flex items-center justify-center overflow-y-auto p-6 sm:p-10">

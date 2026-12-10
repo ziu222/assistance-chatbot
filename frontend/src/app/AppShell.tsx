@@ -143,6 +143,7 @@ function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
   };
   const selectRun = (id: string | null) => {
     history.pushState(null, "", id ? `?view=trace&run=${encodeURIComponent(id)}` : "?view=trace");
+    setView("trace");
     setRun(id);
   };
 
@@ -367,6 +368,7 @@ function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
                 onProviderChange={selectProvider}
                 canManage={canManage}
                 onNavigate={go}
+                onOpenTraceRun={selectRun}
               />
             </div>
           )}

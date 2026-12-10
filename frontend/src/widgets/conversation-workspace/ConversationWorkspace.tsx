@@ -16,6 +16,7 @@ import { useReturnToBot } from "../../entities/policy/api";
 import { handlingLabel } from "../../entities/policy/form";
 import { useMarkRead } from "../../features/mark-conversation-read/useMarkRead";
 import { Composer } from "../../features/send-message/Composer";
+import { ConversationDiagnosticsCard } from "../../processes/service-desk-workbench/ConversationDiagnosticsCard";
 import { UI_LOCALES, useI18n } from "../../shared/i18n";
 import { formatTime } from "../../shared/lib/format";
 import { ConversationOrderBanner } from "./ConversationOrderBanner";
@@ -25,10 +26,12 @@ export function ConversationWorkspace({
   conversationId,
   canManage = false,
   onSelectConversation,
+  onOpenTraceRun,
 }: {
   conversationId: string;
   canManage?: boolean;
   onSelectConversation?: (id: string) => void;
+  onOpenTraceRun?: (runId: string) => void;
 }) {
   const { locale, t } = useI18n();
   const deliveryStatusLabels: Record<DeliveryStatus, string> = {
@@ -251,6 +254,11 @@ export function ConversationWorkspace({
               </div>
             </dl>
           </div>
+
+          <ConversationDiagnosticsCard
+            conversationId={conversationId}
+            onOpenTraceRun={onOpenTraceRun}
+          />
 
           <div className="space-y-2">
             <p className="text-[11px] font-semibold tracking-wider text-[var(--muted)] uppercase">
