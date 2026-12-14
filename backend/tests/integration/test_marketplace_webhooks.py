@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+from uuid import uuid4
 
 import pytest
 from cryptography.fernet import Fernet
@@ -144,7 +145,10 @@ async def test_shopee_channel_create_webhook_idempotency_and_inbox_compliance(
     # Staff reply with disallowed off-platform link is blocked (409 disallowed_external_link)
     off_link = await client.post(
         f"/api/v1/conversations/{conv_id}/messages",
-        json={"client_message_id": "c_off_1", "text": "Anh nhắn zalo.me/0909123456 giúp shop nhé"},
+        json={
+            "client_message_id": str(uuid4()),
+            "text": "Anh nhắn zalo.me/0909123456 giúp shop nhé",
+        },
         headers=CSRF,
     )
     assert off_link.status_code == 409
@@ -154,7 +158,7 @@ async def test_shopee_channel_create_webhook_idempotency_and_inbox_compliance(
     ok_reply = await client.post(
         f"/api/v1/conversations/{conv_id}/messages",
         json={
-            "client_message_id": "c_ok_1",
+            "client_message_id": str(uuid4()),
             "text": "Dạ size L còn hàng tại https://shopee.vn/ao-khoac-i.123 ạ!",
         },
         headers=CSRF,
@@ -165,7 +169,7 @@ async def test_shopee_channel_create_webhook_idempotency_and_inbox_compliance(
     dup_reply = await client.post(
         f"/api/v1/conversations/{conv_id}/messages",
         json={
-            "client_message_id": "c_dup_2",
+            "client_message_id": str(uuid4()),
             "text": "Dạ size L còn hàng tại https://shopee.vn/ao-khoac-i.123 ạ!",
         },
         headers=CSRF,
