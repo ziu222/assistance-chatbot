@@ -14,10 +14,24 @@ describe("channelLabel & filters", () => {
     expect(channelLabel("webchat")).toBe("Web");
     expect(channelLabel("messenger")).toBe("Messenger");
     expect(channelLabel("zalo_oa")).toBe("Zalo OA");
-    expect(channelLabel("shopee")).toBe("shopee");
-    expect(CHANNEL_FILTERS.map((f) => f.id)).toEqual([null, "webchat", "messenger", "zalo_oa"]);
+    expect(channelLabel("shopee")).toBe("Shopee");
+    expect(channelLabel("tiktok")).toBe("TikTok Shop");
+    expect(channelLabel("pancake_shopee")).toBe("Pancake · Shopee");
+    expect(channelLabel("telegram")).toBe("telegram");
+    expect(CHANNEL_FILTERS.map((f) => f.id)).toEqual([
+      null,
+      "webchat",
+      "messenger",
+      "zalo_oa",
+      "shopee",
+      "tiktok",
+      "pancake_shopee",
+      "pancake_tiktok",
+    ]);
     expect(parseChannelProvider("messenger")).toBe("messenger");
-    expect(parseChannelProvider("shopee")).toBeNull();
+    expect(parseChannelProvider("shopee")).toBe("shopee");
+    expect(parseChannelProvider("pancake_tiktok")).toBe("pancake_tiktok");
+    expect(parseChannelProvider("telegram")).toBeNull();
     expect(parseChannelProvider(null)).toBeNull();
   });
 });

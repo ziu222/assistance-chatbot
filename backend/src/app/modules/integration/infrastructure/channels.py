@@ -52,6 +52,7 @@ class ChannelSummary:
     public_config: dict[str, Any] | None = None
     last_seen_origin: str | None = None
     last_seen_at: str | None = None
+    env: str | None = None
 
 
 def _is_unique_external_violation(exc: IntegrityError) -> bool:
@@ -73,6 +74,7 @@ def _to_summary(row) -> ChannelSummary:
     pub_cfg = {k: cfg[k] for k in PUBLIC_CONFIG_KEYS if k in cfg} if is_webchat else None
     raw_origin = cfg.get("last_seen_origin") if is_webchat else None
     raw_seen_at = cfg.get("last_seen_at") if is_webchat else None
+    raw_env = cfg.get("env")
     return ChannelSummary(
         id=row.id,
         provider=row.provider,
@@ -86,6 +88,7 @@ def _to_summary(row) -> ChannelSummary:
         public_config=pub_cfg,
         last_seen_origin=raw_origin if isinstance(raw_origin, str) else None,
         last_seen_at=raw_seen_at if isinstance(raw_seen_at, str) else None,
+        env=raw_env if isinstance(raw_env, str) else None,
     )
 
 
@@ -247,6 +250,80 @@ async def create_zalo_channel(
     log.info(
         "zalo_oa channel connected",
         extra={"tenant_id": str(tenant_id), "connection_id": str(conn_id)},
+    )
+    return _to_summary(row)
+
+
+async def create_marketplace_channel(
+    s: AsyncSession,
+    *,
+    tenant_id: UUID,
+    provider: str,
+    env: str,
+    external_account_id: str,
+    signing_secret: str,
+    access_token: str,
+    refresh_token: str | None = None,
+    partner_id: str | None = None,
+    app_key: str | None = None,
+    shop_cipher: str | None = None,
+    credentials_key: str,
+) -> ChannelSummary:
+    """Create Shopee / TikTok / Pancake chat channel with Fernet-encrypted credentials."""
+    if provider not in ("shopee", "tiktok", "pancake_shopee", "pancake_tiktok"):
+        raise InvalidChannelInput("unsupported marketplace provider")
+    if env not in ("sandbox", "live"):
+        raise InvalidChannelInput("env must be sandbox or live")
+    clean_ext = normalize_account_id(external_account_id, "external_account_id")
+    clean_secret = normalize_secret(signing_secret, "signing_secret")
+    clean_access = normalize_secret(access_token, "access_token")
+
+    creds: dict[str, Any] = {
+        "signing_secret": clean_secret,
+        "access_token": clean_access,
+    }
+    if refresh_token and refresh_token.strip():
+        creds["refresh_token"] = normalize_secret(refresh_token, "refresh_token")
+    if partner_id and partner_id.strip():
+        creds["partner_id"] = normalize_account_id(partner_id, "partner_id")
+    if app_key and app_key.strip():
+        creds["app_key"] = normalize_account_id(app_key, "app_key")
+
+    cfg: dict[str, Any] = {"env": env, "chat_adapter_enabled": True}
+    if shop_cipher and shop_cipher.strip():
+        cfg["shop_cipher"] = shop_cipher.strip()
+
+    encrypted = encrypt_json(creds, credentials_key)
+    conn_id = uuid4()
+    try:
+        row = (
+            await s.execute(
+                text(
+                    "INSERT INTO channel_connections "
+                    "(id, tenant_id, provider, external_account_id, status, config, "
+                    " credentials_encrypted) "
+                    "VALUES (:id, :t, :p, :ext, 'active', CAST(:cfg AS jsonb), :cred) "
+                    "RETURNING id, provider, external_account_id, status, public_key, config, "
+                    "(credentials_encrypted IS NOT NULL) AS has_credentials, created_at"
+                ),
+                {
+                    "id": conn_id,
+                    "t": tenant_id,
+                    "p": provider,
+                    "ext": clean_ext,
+                    "cfg": json.dumps(cfg),
+                    "cred": encrypted,
+                },
+            )
+        ).one()
+    except IntegrityError as exc:
+        if _is_unique_external_violation(exc):
+            raise ChannelAlreadyExists from exc
+        raise
+
+    log.info(
+        "marketplace chat channel connected",
+        extra={"tenant_id": str(tenant_id), "connection_id": str(conn_id), "provider": provider},
     )
     return _to_summary(row)
 

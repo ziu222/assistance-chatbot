@@ -364,7 +364,10 @@ async def get_conversation_diagnostics(
             pending_order_count=int(row.pending_order_count),
             latest_run=latest_run,
             allow_marketplace_autopilot=bool(row.allow_marketplace_autopilot),
-            marketplace_adapter_ready=bool(caps.delivery_ready) if caps is not None else False,
+            marketplace_adapter_ready=bool(
+                (caps.delivery_ready if caps is not None else False)
+                or cfg.get("chat_adapter_enabled")
+            ),
             provider_auth_expired=provider_auth_expired,
             latest_draft_link_restricted=latest_draft_link_restricted,
             latest_draft_duplicate_24h=latest_draft_duplicate_24h,

@@ -19,6 +19,7 @@ export type ChannelConnection = {
   last_seen_origin?: string | null;
   last_seen_at?: string | null;
   chat_url?: string | null;
+  env?: "sandbox" | "live";
 };
 
 export type ChannelListResponse = {
@@ -47,6 +48,18 @@ export type CreateZaloInput = {
   oa_secret_key: string;
   access_token: string;
   refresh_token: string;
+};
+
+export type CreateMarketplaceChannelInput = {
+  provider: "shopee" | "tiktok" | "pancake_shopee" | "pancake_tiktok";
+  env: "sandbox" | "live";
+  external_account_id: string;
+  signing_secret: string;
+  access_token: string;
+  refresh_token?: string;
+  partner_id?: string;
+  app_key?: string;
+  shop_cipher?: string;
 };
 
 export type UpdateChannelInput = {
@@ -109,6 +122,19 @@ export function useCreateZaloChannel() {
   return useMutation({
     mutationFn: (body: CreateZaloInput) =>
       apiFetch<ChannelConnection>("/api/v1/channels/zalo", { method: "POST", body }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: channelKeys.list });
+      void qc.invalidateQueries({ queryKey: ["channel-connections"] });
+    },
+  });
+}
+
+/** Tạo kết nối kênh chat sàn TMĐT (Shopee / TikTok / Pancake Bridge) với credentials mã hóa. */
+export function useCreateMarketplaceChannel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateMarketplaceChannelInput) =>
+      apiFetch<ChannelConnection>("/api/v1/channels/marketplace", { method: "POST", body }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: channelKeys.list });
       void qc.invalidateQueries({ queryKey: ["channel-connections"] });

@@ -24,6 +24,9 @@ from app.modules.inbox.presentation.http.staff_inbox import (
 )
 from app.modules.integration.infrastructure.webchat.token import TokenSigner
 from app.modules.integration.presentation.http.channels import router as channels_api
+from app.modules.integration.presentation.http.marketplace_webhooks import (
+    router as marketplace_webhooks,
+)
 from app.modules.integration.presentation.http.messenger_webhook import router as messenger_webhook
 from app.modules.integration.presentation.http.public_webchat import router as public_webchat
 from app.modules.integration.presentation.http.zalo_webhook import router as zalo_webhook
@@ -82,6 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(public_webchat)
     app.include_router(messenger_webhook)
     app.include_router(zalo_webhook)
+    app.include_router(marketplace_webhooks)
     app.include_router(channels_api)
     app.include_router(staff_auth)
     app.include_router(localization_api)

@@ -1,21 +1,38 @@
-export type ChannelProvider = "webchat" | "messenger" | "zalo_oa";
+export type ChannelProvider =
+  | "webchat"
+  | "messenger"
+  | "zalo_oa"
+  | "shopee"
+  | "tiktok"
+  | "pancake_shopee"
+  | "pancake_tiktok";
 
 export const CHANNEL_FILTERS: readonly { id: ChannelProvider | null; label: string }[] = [
   { id: null, label: "Tất cả" },
   { id: "webchat", label: "Web" },
   { id: "messenger", label: "Messenger" },
   { id: "zalo_oa", label: "Zalo OA" },
+  { id: "shopee", label: "Shopee" },
+  { id: "tiktok", label: "TikTok Shop" },
+  { id: "pancake_shopee", label: "Pancake · Shopee" },
+  { id: "pancake_tiktok", label: "Pancake · TikTok" },
 ];
 
 const CHANNEL_LABELS: Record<string, string> = {
   webchat: "Web",
   messenger: "Messenger",
   zalo_oa: "Zalo OA",
+  shopee: "Shopee",
+  tiktok: "TikTok Shop",
+  pancake_shopee: "Pancake · Shopee",
+  pancake_tiktok: "Pancake · TikTok",
 };
+
+const VALID_PROVIDERS = new Set<string>(Object.keys(CHANNEL_LABELS));
 
 /** Đọc giá trị `provider` hợp lệ từ query param URL. */
 export function parseChannelProvider(raw: string | null): ChannelProvider | null {
-  if (raw === "webchat" || raw === "messenger" || raw === "zalo_oa") return raw;
+  if (raw && VALID_PROVIDERS.has(raw)) return raw as ChannelProvider;
   return null;
 }
 
@@ -64,6 +81,10 @@ const CHANNEL_ERROR_MESSAGES: Record<string, string> = {
   zalo_window_expired: "Đã quá cửa sổ 48 giờ của Zalo OA kể từ tin cuối của khách.",
   zalo_reply_limit: "Đã đạt giới hạn 8 tin phản hồi liên tiếp của Zalo OA.",
   zalo_quota_exhausted: "Kết nối Zalo OA đã hết hạn mức gửi tin.",
+  disallowed_external_link: "Tin nhắn chứa link ngoài domain sàn không được phép trên kênh này.",
+  duplicate_reply_24h: "Nội dung trùng lặp với tin đã gửi trong 24 giờ gần đây (chặn theo quy tắc Shopee).",
+  shopee_subaccount_bound: "Shopee đang bật Chat Distribution trên sub-account; cần cấu hình lại phân bổ chat.",
+  provider_auth_expired: "OAuth token của kênh đã hết hạn; vui lòng kết nối lại.",
   message_too_long: "Tin nhắn vượt quá độ dài tối đa của kênh.",
 };
 

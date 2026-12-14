@@ -94,7 +94,10 @@ async def list_conversations(
     request: Request,
     actor: CurrentStaff,
     status: Literal["open", "closed"] | None = None,
-    provider: Literal["webchat", "messenger", "zalo_oa"] | None = None,
+    provider: Literal[
+        "webchat", "messenger", "zalo_oa", "shopee", "tiktok", "pancake_shopee", "pancake_tiktok"
+    ]
+    | None = None,
     queue: Literal["needs_attention", "pending_orders", "ai_handling"] | None = None,
     cursor: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 30,

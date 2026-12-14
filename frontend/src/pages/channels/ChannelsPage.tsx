@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   useChannels,
+  useCreateMarketplaceChannel,
   useCreateMessengerChannel,
   useCreateWebchatChannel,
   useCreateZaloChannel,
   useUpdateChannel,
   type ChannelConnection,
+  type CreateMarketplaceChannelInput,
 } from "../../entities/channel/api";
 import {
   MAX_PAGE_ID_LENGTH,
@@ -1062,6 +1064,185 @@ export function ChannelsPage({ canManage }: { canManage: boolean }) {
           </div>
         </form>
       </section>
+      <MarketplaceConnectCard />
     </div>
+  );
+}
+
+function MarketplaceConnectCard() {
+  const createMkt = useCreateMarketplaceChannel();
+  const [provider, setProvider] = useState<CreateMarketplaceChannelInput["provider"]>("shopee");
+  const [env, setEnv] = useState<"sandbox" | "live">("sandbox");
+  const [externalId, setExternalId] = useState("");
+  const [partnerId, setPartnerId] = useState("");
+  const [appKey, setAppKey] = useState("");
+  const [shopCipher, setShopCipher] = useState("");
+  const [signingSecret, setSigningSecret] = useState("");
+  const [accessToken, setAccessToken] = useState("");
+  const [refreshToken, setRefreshToken] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    createMkt.mutate(
+      {
+        provider,
+        env,
+        external_account_id: externalId.trim(),
+        signing_secret: signingSecret.trim(),
+        access_token: accessToken.trim(),
+        refresh_token: refreshToken.trim() || undefined,
+        partner_id: provider === "shopee" ? partnerId.trim() || undefined : undefined,
+        app_key: provider === "tiktok" ? appKey.trim() || undefined : undefined,
+        shop_cipher: provider === "tiktok" ? shopCipher.trim() || undefined : undefined,
+      },
+      {
+        onSuccess: (created) => {
+          setExternalId("");
+          setSigningSecret("");
+          setAccessToken("");
+          setRefreshToken("");
+          setNotice(
+            `Đã kết nối ${channelLabel(created.provider)} (${env}). Webhook: ${created.webhook_url ?? "—"}`,
+          );
+        },
+      },
+    );
+  };
+
+  const isPancake = provider.startsWith("pancake_");
+
+  return (
+    <section className="card stack" aria-labelledby="connect-marketplace">
+      <h2 id="connect-marketplace">Kết nối sàn TMĐT &amp; Aggregator (Shopee / TikTok / Pancake)</h2>
+      <p className="muted">
+        Mọi kênh sàn mặc định chạy ở chế độ <strong>Learning</strong> (nhân viên duyệt nháp 1 chạm), tự chặn link ngoài domain sàn và chống lặp 24h Shopee.
+      </p>
+      <form className="stack" onSubmit={onSubmit}>
+        <div className="row">
+          <label>
+            Adapter kênh
+            <select
+              value={provider}
+              onChange={(e) => setProvider(e.target.value as CreateMarketplaceChannelInput["provider"])}
+            >
+              <option value="shopee">Shopee Direct (v2.sellerchat)</option>
+              <option value="tiktok">TikTok Shop Direct (Customer Service v2)</option>
+              <option value="pancake_shopee">Pancake Bridge · Shopee</option>
+              <option value="pancake_tiktok">Pancake Bridge · TikTok Shop</option>
+            </select>
+          </label>
+          <label>
+            Môi trường
+            <select value={env} onChange={(e) => setEnv(e.target.value as "sandbox" | "live")}>
+              <option value="sandbox">Sandbox (test dev)</option>
+              <option value="live">Live (sản xuất)</option>
+            </select>
+          </label>
+        </div>
+        <label>
+          {isPancake ? "Pancake Page ID" : "Shop ID"}
+          <input
+            type="text"
+            autoComplete="off"
+            required
+            maxLength={MAX_PAGE_ID_LENGTH}
+            placeholder={isPancake ? "vd: pk_page_123" : "vd: 123456"}
+            value={externalId}
+            onChange={(e) => setExternalId(e.target.value)}
+          />
+        </label>
+        {provider === "shopee" && (
+          <label>
+            Partner ID
+            <input
+              type="text"
+              autoComplete="off"
+              maxLength={MAX_PAGE_ID_LENGTH}
+              value={partnerId}
+              onChange={(e) => setPartnerId(e.target.value)}
+            />
+          </label>
+        )}
+        {provider === "tiktok" && (
+          <div className="row">
+            <label>
+              App Key
+              <input
+                type="text"
+                autoComplete="off"
+                maxLength={MAX_PAGE_ID_LENGTH}
+                value={appKey}
+                onChange={(e) => setAppKey(e.target.value)}
+              />
+            </label>
+            <label>
+              Shop Cipher
+              <input
+                type="text"
+                autoComplete="off"
+                maxLength={MAX_PAGE_ID_LENGTH}
+                value={shopCipher}
+                onChange={(e) => setShopCipher(e.target.value)}
+              />
+            </label>
+          </div>
+        )}
+        <label>
+          {provider === "shopee"
+            ? "Partner Key (HMAC)"
+            : provider === "tiktok"
+              ? "App Secret (HMAC)"
+              : "Pancake Webhook Secret (HMAC)"}
+          <input
+            type="password"
+            autoComplete="new-password"
+            required
+            maxLength={MAX_SECRET_LENGTH}
+            value={signingSecret}
+            onChange={(e) => setSigningSecret(e.target.value)}
+          />
+        </label>
+        <label>
+          {isPancake ? "Page Access Token" : "Access Token"}
+          <input
+            type="password"
+            autoComplete="new-password"
+            required
+            maxLength={MAX_SECRET_LENGTH}
+            value={accessToken}
+            onChange={(e) => setAccessToken(e.target.value)}
+          />
+        </label>
+        {!isPancake && (
+          <label>
+            Refresh Token (tuỳ chọn)
+            <input
+              type="password"
+              autoComplete="new-password"
+              maxLength={MAX_SECRET_LENGTH}
+              value={refreshToken}
+              onChange={(e) => setRefreshToken(e.target.value)}
+            />
+          </label>
+        )}
+        {createMkt.isError && (
+          <p className="error" role="alert">
+            {formatChannelError(createMkt.error)}
+          </p>
+        )}
+        {notice && (
+          <p className="channel-notice ok" role="status">
+            {notice}
+          </p>
+        )}
+        <div className="row">
+          <button type="submit" disabled={createMkt.isPending}>
+            {createMkt.isPending ? "Đang kết nối…" : "Kết nối kênh sàn"}
+          </button>
+        </div>
+      </form>
+    </section>
   );
 }
