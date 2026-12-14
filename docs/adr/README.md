@@ -46,6 +46,7 @@ Use [0000-template.md](0000-template.md) when proposing a new ADR.
 | [ADR-0037](0037-shadow-comparison-and-calibrated-judge.md) | Shadow Comparison & Calibrated Judge | Pair blind background drafts with human staff replies and calibrate an LLM Judge against golden labeled pairs before enabling Autopilot. |
 | [ADR-0038](0038-learning-through-reviewed-knowledge-releases.md) | Learning Through Reviewed Knowledge Releases | Convert staff draft edits into reviewable knowledge candidates published in versioned releases gated by behavioral evals. |
 | [ADR-0039](0039-per-intent-autopilot-behind-send-gate.md) | Per-Intent Autopilot Behind Send Gate | Enable Autopilot per proven intent with continuous post-send monitoring and automatic demotion on regressions or corrections. |
+| [ADR-0041](0041-erp-bll-and-channel-bounded-ai-governance.md) | ERP BLL & Channel-Bounded AI Governance | Standardize CQS + 19-capability RBAC, isolate Catalog MDM sync from Chat delivery, cap marketplace providers to Learning (`ChannelAutopilotCap`) pending explicit owner opt-in, and enforce allowlisted links + 24h dedup in `SendGate`. |
 
 ## 5. Ordering & Multi-Channel Inbox
 

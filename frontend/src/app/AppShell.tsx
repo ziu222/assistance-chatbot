@@ -384,7 +384,7 @@ function AppShellContent({ me, onUnauthorized }: { me: Me; onUnauthorized: () =>
           )}
           {view === "agent" && (
             <main className="admin-main">
-              <AgentPage canManage={canManage} />
+              <AgentPage canManage={canManage} isOwner={me.role === "owner"} />
             </main>
           )}
           {view === "channels" && (

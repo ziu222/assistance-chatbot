@@ -28,7 +28,11 @@ from app.modules.outbound.domain.product_match import (
     named_products,
     product_mismatch,
 )
-from app.modules.outbound.infrastructure.autopilot import catalog_max_age_hours, tenant_switches
+from app.modules.outbound.infrastructure.autopilot import (
+    catalog_max_age_hours,
+    marketplace_autopilot_enabled,
+    tenant_switches,
+)
 from app.modules.outbound.infrastructure.monitoring import (
     check_bot_reply_amounts,
     demote_on_config_change,
@@ -362,9 +366,22 @@ class AutopilotStage:
 
         async with self._factory() as s, s.begin():
             _, _, max_bot_streak = await tenant_switches(s, req.tenant_id)
+            allow_mkt = await marketplace_autopilot_enabled(s, req.tenant_id)
 
             async def _recheck_under_lock(tx: AsyncSession) -> str | None:
                 ai_enabled, auto_send, streak_limit = await tenant_switches(tx, req.tenant_id)
+                mkt_opt_in = await marketplace_autopilot_enabled(tx, req.tenant_id)
+                conv_provider = (
+                    await tx.execute(
+                        text(
+                            "SELECT cc.provider FROM conversations c "
+                            "JOIN channel_connections cc "
+                            "  ON cc.tenant_id = c.tenant_id AND cc.id = c.channel_connection_id "
+                            "WHERE c.tenant_id = :t AND c.id = :c"
+                        ),
+                        {"t": req.tenant_id, "c": req.conversation_id},
+                    )
+                ).scalar_one_or_none()
                 (
                     conv_locale,
                     autopilot_locales,
@@ -415,8 +432,10 @@ class AutopilotStage:
                         human_replied_after=False,
                         bot_streak=0,
                         max_bot_streak=streak_limit,
-                        provider="webchat",
+                        provider=conv_provider or "webchat",
                         channel_allowed=True,
+                        allow_marketplace_autopilot=mkt_opt_in,
+                        marketplace_adapter_ready=False,
                         catalog_stale=stale_catalog,
                         locale=conv_locale,
                         autopilot_locales=autopilot_locales,
@@ -433,6 +452,7 @@ class AutopilotStage:
                 based_on_sequence=draft.based_on_sequence,
                 content=draft.text,
                 max_bot_streak=max_bot_streak,
+                allow_marketplace_autopilot=allow_mkt,
                 recheck=_recheck_under_lock,
             )
             if res.duplicate:

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAgents, useAiSettings, useConnections, useUpdateAiSettings } from "../../entities/agent/api";
 import {
   useAutopilotIntents,
   useAutopilotReplies,
@@ -10,9 +11,124 @@ import {
 } from "../../entities/autopilot/api";
 import { LABELS, useCalibration, useComparisons, useLabel, useShadowSummary, type Label } from "../../entities/shadow/api";
 import { ApiError } from "../../shared/api/client";
+import { evaluateBudgetHealth, formatBusinessError, formatUsdFromMicro } from "../../shared/domain";
 import { useI18n } from "../../shared/i18n";
 
 const pct = (x: number | null) => (x === null ? "—" : `${Math.round(x * 100)}%`);
+
+const MARKETPLACE_SET = new Set(["shopee", "tiktok", "pancake_shopee", "pancake_tiktok"]);
+
+function TrustCenterOverview({
+  isOwner,
+  hasAutopilot,
+  calibrated,
+}: {
+  isOwner: boolean;
+  hasAutopilot: boolean;
+  calibrated: boolean;
+}) {
+  const settings = useAiSettings();
+  const updateSettings = useUpdateAiSettings();
+  const agents = useAgents();
+  const connections = useConnections();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const ai = settings.data;
+  const budget = evaluateBudgetHealth(ai?.daily_cost_cap_micro ?? 0, ai?.spent_today_micro ?? 0);
+  const agentList = agents.data?.items ?? [];
+  const connById = new Map((connections.data?.items ?? []).map((c) => [c.id, c]));
+  const allowMkt = ai?.allow_marketplace_autopilot ?? false;
+
+  const activeTier = hasAutopilot
+    ? "autopilot"
+    : agentList.some((a) => a.mode === "learning")
+      ? "learning"
+      : agentList.some((a) => a.mode === "shadow")
+        ? "shadow"
+        : "manual";
+
+  return (
+    <section className="card stack" aria-label="AI Trust Center">
+      <div className="row">
+        <strong>Thang tin cậy 4 cấp (AI Trust Center)</strong>
+        <span className={`badge ${ai?.ai_enabled ? "approved" : "failed"}`}>
+          {ai?.ai_enabled ? "AI đang bật" : "AI đang tắt"}
+        </span>
+        <span className={`badge ${budget.status === "exhausted" ? "failed" : "approved"}`}>
+          FinOps hôm nay: {formatUsdFromMicro(budget.spentMicro)} /{" "}
+          {budget.status === "unlimited" ? "Không giới hạn" : formatUsdFromMicro(budget.capMicro)} ({budget.utilizationPct}%)
+        </span>
+        <button type="button" className="link" onClick={() => setDrawerOpen((v) => !v)}>
+          {drawerOpen ? "Ẩn Expert Governance Drawer" : "Mở Expert Governance Drawer"}
+        </button>
+      </div>
+
+      <div className="row" role="list" aria-label="Trust Ladder">
+        {(
+          [
+            { id: "manual", label: "1. Manual" },
+            { id: "shadow", label: "2. Shadow" },
+            { id: "learning", label: "3. Learning" },
+            { id: "autopilot", label: "4. Autopilot" },
+          ] as const
+        ).map((step) => (
+          <span key={step.id} className={`badge ${activeTier === step.id ? "approved" : ""}`}>
+            {step.label}
+          </span>
+        ))}
+      </div>
+
+      {drawerOpen && (
+        <div className="stack" style={{ borderTop: "1px solid var(--line)", paddingTop: "0.75rem" }}>
+          <p className="muted">
+            <strong>ChannelAutopilotCap &amp; Luật tuân thủ kênh sàn:</strong> Webchat / Messenger / Zalo OA cho phép tối đa{" "}
+            <code>autopilot</code> khi đạt Readiness Gate ({calibrated ? "giám khảo đã hiệu chỉnh" : "đang hiệu chỉnh"}). Kênh
+            sàn (Shopee / TikTok / Pancake) mặc định bị ghìm ở <code>learning</code> (<code>channel_capped_to_learning</code>) và
+            luôn bật chặn link ngoài sàn (<code>disallowed_external_link</code>) + chống lặp nội dung 24h Shopee (
+            <code>duplicate_reply_24h</code>).
+          </p>
+
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={allowMkt}
+              disabled={!isOwner || updateSettings.isPending}
+              onChange={(e) => updateSettings.mutate({ allow_marketplace_autopilot: e.target.checked })}
+            />
+            <span>
+              Opt-in Autopilot cho kênh sàn khi có adapter chính thức (<code>allow_marketplace_autopilot</code> — chỉ Owner)
+            </span>
+          </label>
+          {updateSettings.isError && (
+            <p className="error" role="alert">
+              {formatBusinessError(updateSettings.error)}
+            </p>
+          )}
+
+          {agentList.length > 0 && (
+            <ul className="plain">
+              {agentList.map((a) => {
+                const provider = connById.get(a.channel_connection_id)?.provider ?? "webchat";
+                const isMarketplace = MARKETPLACE_SET.has(provider);
+                const maxMode = isMarketplace && !allowMkt ? "learning (ghìm sàn)" : "autopilot (khi đủ gate)";
+                return (
+                  <li key={a.id} className="row">
+                    <span>
+                      <strong>{a.name}</strong> ({provider}) · mode hiện tại: <code>{a.mode}</code>
+                    </span>
+                    <span className={`badge ${isMarketplace && !allowMkt ? "failed" : "approved"}`}>
+                      Trần kênh: {maxMode}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
 
 /** Chủ shop gán nhãn cặp nháp ↔ câu nhân viên và bật/tắt tự trả lời theo ý định (thiết kế 04 & 06 A2). */
 export function ShadowPage({ isOwner = false }: { isOwner?: boolean }) {
@@ -52,6 +168,11 @@ export function ShadowPage({ isOwner = false }: { isOwner?: boolean }) {
           </button>
         )}
       </div>
+      <TrustCenterOverview
+        isOwner={isOwner}
+        hasAutopilot={hasAutopilot}
+        calibrated={Boolean(c?.calibrated)}
+      />
       {apError && (
         <p className="error" role="alert">
           {apError}

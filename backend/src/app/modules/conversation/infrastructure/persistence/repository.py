@@ -171,11 +171,24 @@ class ConversationRepository:
         ).first()
         if row is None:
             return None
+        recent_rows = (
+            await self._s.execute(
+                text(
+                    "SELECT m.content, m.occurred_at FROM messages m "
+                    "WHERE m.tenant_id = :t AND m.conversation_id = :id "
+                    "  AND m.direction = 'outbound' AND m.content IS NOT NULL "
+                    "  AND m.occurred_at >= now() - interval '24 hours' "
+                    "ORDER BY m.occurred_at DESC LIMIT 50"
+                ),
+                {"t": ctx.tenant_id, "id": conversation_id},
+            )
+        ).all()
         return ChannelReplyState(
             provider=row.provider,
             config=row.config if isinstance(row.config, dict) else {},
             last_customer_at=row.last_customer_at,
             outbound_since_customer=int(row.outbound_since or 0),
+            recent_replies=tuple((r.content, r.occurred_at) for r in recent_rows),
         )
 
     async def get(

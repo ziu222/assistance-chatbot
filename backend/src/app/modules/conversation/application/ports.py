@@ -14,6 +14,7 @@ class ChannelReplyState:
     config: dict[str, Any]
     last_customer_at: datetime | None
     outbound_since_customer: int
+    recent_replies: tuple[tuple[str, datetime], ...] = ()
 
 
 class ConversationStore(Protocol):

@@ -5,6 +5,7 @@ Không có cờ nào bỏ qua cổng.
 """
 
 from dataclasses import dataclass, field
+from typing import Literal
 
 from app.shared.domain.locale_pack import DEFAULT_LOCALE
 
@@ -12,10 +13,48 @@ DEFAULT_MAX_BOT_STREAK = 3
 # Kênh bot tự gửi được: phải có adapter thật sự giao tin tới khách. Messenger và Zalo OA đều đã
 # có adapter giao tin (`DeliveryWorker`) và kiểm cửa sổ/hạn mức (`domain/channels.py`).
 AI_SEND_PROVIDERS = frozenset({"webchat", "messenger", "zalo_oa"})
+# Kênh sàn TMĐT (trực tiếp hoặc qua aggregator): mặc định trần tối đa = learning (Phase B6).
+MARKETPLACE_PROVIDERS = frozenset({"shopee", "tiktok", "pancake_shopee", "pancake_tiktok"})
 # Các ý định không bao giờ được bật Autopilot (thiết kế 06 §2, §4.1).
 NEVER_AUTOPILOT_INTENTS = frozenset(
     {"other", "order_intent", "complaint", "human_request", "discount_request"}
 )
+
+
+@dataclass(frozen=True)
+class ChannelAutopilotCap:
+    """Trần chế độ tự động hóa theo kênh (`ChannelAutopilotCap` — Phase B6)."""
+
+    provider: str
+    max_mode: Literal["learning", "autopilot"]
+    requires_explicit_opt_in: bool
+
+
+def channel_autopilot_cap(
+    provider: str,
+    *,
+    allow_marketplace_autopilot: bool = False,
+    marketplace_adapter_ready: bool = False,
+) -> ChannelAutopilotCap:
+    """Trả về trần chế độ của kênh: kênh sàn mặc định ghìm ở `learning`."""
+    if provider in MARKETPLACE_PROVIDERS:
+        can_autopilot = allow_marketplace_autopilot and marketplace_adapter_ready
+        return ChannelAutopilotCap(
+            provider=provider,
+            max_mode="autopilot" if can_autopilot else "learning",
+            requires_explicit_opt_in=True,
+        )
+    if provider in AI_SEND_PROVIDERS:
+        return ChannelAutopilotCap(
+            provider=provider,
+            max_mode="autopilot",
+            requires_explicit_opt_in=False,
+        )
+    return ChannelAutopilotCap(
+        provider=provider,
+        max_mode="learning",
+        requires_explicit_opt_in=False,
+    )
 
 
 @dataclass(frozen=True)
@@ -44,6 +83,8 @@ class AiGateInput:
     max_bot_streak: int = DEFAULT_MAX_BOT_STREAK
     provider: str = ""
     channel_allowed: bool = True
+    allow_marketplace_autopilot: bool = False
+    marketplace_adapter_ready: bool = False
     catalog_stale: bool = False
     locale: str = DEFAULT_LOCALE
     autopilot_locales: frozenset[str] = frozenset({DEFAULT_LOCALE})
@@ -85,7 +126,17 @@ def send_decision(g: AiGateInput) -> str | None:
         return "stale"
     if g.bot_streak >= g.max_bot_streak:
         return "bot_streak"
-    if g.provider not in AI_SEND_PROVIDERS or not g.channel_allowed:
+    cap = channel_autopilot_cap(
+        g.provider,
+        allow_marketplace_autopilot=g.allow_marketplace_autopilot,
+        marketplace_adapter_ready=g.marketplace_adapter_ready,
+    )
+    if g.provider in MARKETPLACE_PROVIDERS:
+        if cap.max_mode != "autopilot":
+            return "channel_capped_to_learning"
+        if not g.channel_allowed:
+            return "channel"
+    elif g.provider not in AI_SEND_PROVIDERS or not g.channel_allowed:
         return "channel"
     if g.catalog_stale:
         return "catalog_stale"

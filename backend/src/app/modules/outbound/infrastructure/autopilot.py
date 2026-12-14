@@ -80,6 +80,17 @@ async def tenant_switches(s: AsyncSession, tenant_id: UUID) -> tuple[bool, bool,
     )
 
 
+async def marketplace_autopilot_enabled(s: AsyncSession, tenant_id: UUID) -> bool:
+    """Trả True nếu owner đã opt-in cho phép Autopilot trên kênh sàn (Phase B6)."""
+    val = (
+        await s.execute(
+            text("SELECT allow_marketplace_autopilot FROM tenant_ai_settings WHERE tenant_id = :t"),
+            {"t": tenant_id},
+        )
+    ).scalar_one_or_none()
+    return bool(val) if val is not None else False
+
+
 async def catalog_max_age_hours(s: AsyncSession, tenant_id: UUID) -> int:
     """Ngưỡng độ mới catalog (giờ) của tenant để kiểm `catalog_stale` cho `price_quote`."""
     val = (

@@ -34,6 +34,8 @@ class AgentRow:
 class AiSettings:
     ai_enabled: bool
     daily_cost_cap_micro: int
+    allow_marketplace_autopilot: bool = False
+    spent_today_micro: int = 0
 
 
 _SELECT = (
@@ -148,41 +150,81 @@ async def get_ai_settings(s: AsyncSession, tenant_id: UUID) -> AiSettings:
     row = (
         await s.execute(
             text(
-                "SELECT ai_enabled, daily_cost_cap_micro FROM tenant_ai_settings "
-                "WHERE tenant_id = :t"
+                "SELECT ai_enabled, daily_cost_cap_micro, allow_marketplace_autopilot "
+                "FROM tenant_ai_settings WHERE tenant_id = :t"
             ),
             {"t": tenant_id},
         )
     ).first()
-    # Chưa có hàng = mặc định an toàn: AI TẮT.
-    return AiSettings(*row) if row else AiSettings(False, DEFAULT_DAILY_COST_CAP_MICRO)
+    spent = (
+        await s.execute(
+            text(
+                "SELECT COALESCE(sum(cost_micro), 0) FROM usage_events "
+                "WHERE tenant_id = :t AND created_at >= date_trunc('day', now())"
+            ),
+            {"t": tenant_id},
+        )
+    ).scalar_one()
+    # Chưa có hàng = mặc định an toàn: AI TẮT, kênh sàn bị ghìm ở Learning.
+    if not row:
+        return AiSettings(False, DEFAULT_DAILY_COST_CAP_MICRO, False, int(spent or 0))
+    return AiSettings(
+        ai_enabled=bool(row.ai_enabled),
+        daily_cost_cap_micro=int(row.daily_cost_cap_micro),
+        allow_marketplace_autopilot=bool(row.allow_marketplace_autopilot),
+        spent_today_micro=int(spent or 0),
+    )
 
 
 async def upsert_ai_settings(
-    s: AsyncSession, tenant_id: UUID, *, ai_enabled: bool | None, daily_cost_cap_micro: int | None
+    s: AsyncSession,
+    tenant_id: UUID,
+    *,
+    ai_enabled: bool | None,
+    daily_cost_cap_micro: int | None,
+    allow_marketplace_autopilot: bool | None = None,
 ) -> AiSettings:
     row = (
         await s.execute(
             text(
-                "INSERT INTO tenant_ai_settings (tenant_id, ai_enabled, daily_cost_cap_micro) "
+                "INSERT INTO tenant_ai_settings "
+                "(tenant_id, ai_enabled, daily_cost_cap_micro, allow_marketplace_autopilot) "
                 "VALUES (:t, COALESCE(CAST(:on AS boolean), false), "
-                "COALESCE(CAST(:cap AS bigint), :default_cap)) "
+                "COALESCE(CAST(:cap AS bigint), :default_cap), "
+                "COALESCE(CAST(:mkt AS boolean), false)) "
                 "ON CONFLICT (tenant_id) DO UPDATE SET "
                 "ai_enabled = COALESCE(CAST(:on AS boolean), tenant_ai_settings.ai_enabled), "
                 "daily_cost_cap_micro = "
                 "COALESCE(CAST(:cap AS bigint), tenant_ai_settings.daily_cost_cap_micro), "
+                "allow_marketplace_autopilot = COALESCE("
+                "CAST(:mkt AS boolean), tenant_ai_settings.allow_marketplace_autopilot), "
                 "updated_at = now() "
-                "RETURNING ai_enabled, daily_cost_cap_micro"
+                "RETURNING ai_enabled, daily_cost_cap_micro, allow_marketplace_autopilot"
             ),
             {
                 "t": tenant_id,
                 "on": ai_enabled,
                 "cap": daily_cost_cap_micro,
+                "mkt": allow_marketplace_autopilot,
                 "default_cap": DEFAULT_DAILY_COST_CAP_MICRO,
             },
         )
     ).one()
-    return AiSettings(*row)
+    spent = (
+        await s.execute(
+            text(
+                "SELECT COALESCE(sum(cost_micro), 0) FROM usage_events "
+                "WHERE tenant_id = :t AND created_at >= date_trunc('day', now())"
+            ),
+            {"t": tenant_id},
+        )
+    ).scalar_one()
+    return AiSettings(
+        ai_enabled=bool(row.ai_enabled),
+        daily_cost_cap_micro=int(row.daily_cost_cap_micro),
+        allow_marketplace_autopilot=bool(row.allow_marketplace_autopilot),
+        spent_today_micro=int(spent or 0),
+    )
 
 
 async def list_connections(s: AsyncSession, tenant_id: UUID) -> list[dict]:
