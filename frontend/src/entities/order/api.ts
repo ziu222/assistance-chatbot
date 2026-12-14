@@ -3,19 +3,59 @@ import { apiFetch } from "../../shared/api/client";
 import { pickOpenOrderRequest } from "./form";
 
 export type OrderItem = {
+  catalog_item_id?: string | null;
   sku: string;
   name: string;
   variant: string | null;
   quantity: number;
   unit_price_vnd: number;
+  url?: string | null;
   stock_now?: number | null;
+  catalog_source?: string | null;
+  external_id?: string | null;
+  catalog_synced_at?: string | null;
+  stale?: boolean;
+};
+export type OrderPriceSnapshot = {
+  currency: string;
+  subtotal_minor: number;
+  frozen_at: string;
+  payment_method: string | null;
+  destination: string;
+  external_url: string | null;
+  has_stale_item: boolean;
+  items: Array<{
+    sku: string;
+    name: string;
+    variant: string | null;
+    quantity: number;
+    unit_price_minor: number;
+    catalog_source: string | null;
+    external_id: string | null;
+    catalog_synced_at: string | null;
+    stale_at_confirm: boolean;
+  }>;
+};
+export type OrderAuditEvent = {
+  id: string;
+  actor_id: string | null;
+  action: "edited" | "confirmed" | "redirected_external" | "cancelled";
+  from_status: string;
+  to_status: string;
+  payload: Record<string, unknown>;
+  created_at: string;
 };
 export type OrderRequest = {
   id: string;
   conversation_id: string;
-  status: "collecting" | "ready" | "confirmed" | "cancelled" | "expired";
+  status: "collecting" | "ready" | "confirmed" | "redirected_external" | "cancelled" | "expired";
+  version?: number;
   channel: string;
   destination: "staff_confirms" | "product_link" | "marketplace_link" | "website_checkout";
+  currency?: string;
+  payment_method?: "cod" | "bank_transfer" | "external" | null;
+  external_url?: string | null;
+  price_snapshot?: OrderPriceSnapshot | null;
   customer_name: string | null;
   items: OrderItem[];
   subtotal_vnd: number;
@@ -23,6 +63,8 @@ export type OrderRequest = {
   unverified: string[];
   missing: string[];
   opened_at: string;
+  closed_at?: string | null;
+  audit_events?: OrderAuditEvent[];
 };
 
 export const FIELD_LABELS: Record<string, string> = {
@@ -176,8 +218,16 @@ export function useApplyOrderFlowSuggestion() {
 
 const key = ["order-requests"] as const;
 
-export const useOrderRequests = () =>
-  useQuery({ queryKey: key, queryFn: () => apiFetch<{ items: OrderRequest[] }>("/api/v1/order-requests") });
+export const useOrderRequests = (statuses?: OrderRequest["status"][]) =>
+  useQuery({
+    queryKey: statuses ? ([...key, "list", ...statuses] as const) : key,
+    queryFn: () => {
+      const qs = statuses?.length
+        ? `?${statuses.map((s) => `status=${encodeURIComponent(s)}`).join("&")}`
+        : "";
+      return apiFetch<{ items: OrderRequest[] }>(`/api/v1/order-requests${qs}`);
+    },
+  });
 
 /**
  * Phiếu đặt hàng đang mở (`collecting` / `ready`) của một hội thoại.
@@ -209,6 +259,7 @@ export type OrderPatchInput = {
   customer?: CustomerPatch;
   quantity?: number;
   variant?: string | null;
+  expected_version?: number;
 };
 
 export function useUpdateOrderRequest() {
@@ -224,13 +275,26 @@ export function useUpdateOrderRequest() {
   });
 }
 
+export type OrderActionInput = {
+  id: string;
+  action: "confirm" | "cancel" | "redirect";
+  expected_version?: number;
+  payment_method?: "cod" | "bank_transfer";
+  external_url?: string;
+  allow_stale?: boolean;
+};
+
 export function useOrderAction() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, action }: { id: string; action: "confirm" | "cancel" }) =>
-      apiFetch<{ ok: boolean }>(`/api/v1/order-requests/${id}/${action}`, { method: "POST" }),
-    onSettled: () => {
+    mutationFn: ({ id, action, ...body }: OrderActionInput) =>
+      apiFetch<{ ok: boolean; order?: OrderRequest }>(`/api/v1/order-requests/${id}/${action}`, {
+        method: "POST",
+        body: Object.keys(body).length > 0 ? body : undefined,
+      }),
+    onSettled: (_, __, vars) => {
       void qc.invalidateQueries({ queryKey: key });
+      void qc.invalidateQueries({ queryKey: [...key, vars.id] });
       void qc.invalidateQueries({ queryKey: ["handoffs"] });
     },
   });

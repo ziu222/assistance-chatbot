@@ -10,10 +10,34 @@ import {
 } from "../../entities/order/api";
 import { validateOrderPatch, type OrderEditFormValues } from "../../entities/order/form";
 import { ApiError } from "../../shared/api/client";
+import { formatBusinessError, formatMinorCurrency } from "../../shared/domain";
 import { useI18n } from "../../shared/i18n";
 import { OrderFlowTab } from "./OrderFlowTab";
 
-const VND = new Intl.NumberFormat("vi-VN");
+const AUDIT_LABELS: Record<string, string> = {
+  edited: "Chỉnh sửa phiếu",
+  confirmed: "Xác nhận đơn",
+  redirected_external: "Chuyển hướng ra sàn / link ngoài",
+  cancelled: "Hủy phiếu",
+};
+
+const STATUS_BADGE: Record<OrderRequest["status"], { label: string; cls: string }> = {
+  collecting: { label: "Bot đang hỏi thêm", cls: "ok" },
+  ready: { label: "Đủ thông tin, chờ xử lý", cls: "handoff_suggested" },
+  confirmed: { label: "Đã xác nhận", cls: "ok" },
+  redirected_external: { label: "Đã đẩy sang sàn / link", cls: "ok" },
+  cancelled: { label: "Đã hủy", cls: "muted" },
+  expired: { label: "Hết hạn", cls: "muted" },
+};
+
+type OrderFilter = "open" | "confirmed" | "redirected_external" | "closed";
+
+const FILTER_STATUSES: Record<OrderFilter, OrderRequest["status"][]> = {
+  open: ["ready", "collecting"],
+  confirmed: ["confirmed"],
+  redirected_external: ["redirected_external"],
+  closed: ["cancelled", "expired"],
+};
 
 function EditForm({ detail, onDone }: { detail: OrderRequest; onDone: () => void }) {
   const patch = useUpdateOrderRequest();
@@ -39,7 +63,10 @@ function EditForm({ detail, onDone }: { detail: OrderRequest; onDone: () => void
       return;
     }
     setFormError(null);
-    patch.mutate({ id: detail.id, ...res.value }, { onSuccess: onDone });
+    patch.mutate(
+      { id: detail.id, ...res.value, expected_version: detail.version },
+      { onSuccess: onDone },
+    );
   };
 
   return (
@@ -73,7 +100,12 @@ function EditForm({ detail, onDone }: { detail: OrderRequest; onDone: () => void
       </label>
       <label>
         Số điện thoại
-        <input value={values.phone} maxLength={20} placeholder="09xxxxxxxx" onChange={(e) => set("phone", e.target.value)} />
+        <input
+          value={values.phone}
+          maxLength={20}
+          placeholder="09xxxxxxxx"
+          onChange={(e) => set("phone", e.target.value)}
+        />
       </label>
       <label>
         Địa chỉ nhận hàng
@@ -81,7 +113,11 @@ function EditForm({ detail, onDone }: { detail: OrderRequest; onDone: () => void
       </label>
       <label>
         Giờ nhận hàng
-        <input value={values.delivery_time} maxLength={100} onChange={(e) => set("delivery_time", e.target.value)} />
+        <input
+          value={values.delivery_time}
+          maxLength={100}
+          onChange={(e) => set("delivery_time", e.target.value)}
+        />
       </label>
       <label>
         Ghi chú
@@ -94,9 +130,7 @@ function EditForm({ detail, onDone }: { detail: OrderRequest; onDone: () => void
       )}
       {patch.isError && (
         <p className="error" role="alert">
-          {patch.error instanceof ApiError && patch.error.status === 409
-            ? "Phiếu này vừa được người khác xử lý."
-            : "Không lưu được thay đổi. Kiểm tra lại thông tin."}
+          {formatBusinessError(patch.error)}
         </p>
       )}
       <div className="row">
@@ -111,63 +145,125 @@ function EditForm({ detail, onDone }: { detail: OrderRequest; onDone: () => void
   );
 }
 
-/** Chi tiết một phiếu: số điện thoại đầy đủ và tồn kho hiện tại (có thể đã hết sau khi ghi phiếu). */
+/** Chi tiết phiếu: SĐT đầy đủ, tồn kho & độ tươi catalog hiện tại, snapshot giá & nhật ký thao tác. */
 function Detail({ id, editing, onDoneEdit }: { id: string; editing: boolean; onDoneEdit: () => void }) {
   const q = useOrderRequest(id);
   if (!q.data) return <p className="state">Đang tải…</p>;
   if (editing) return <EditForm detail={q.data} onDone={onDoneEdit} />;
   const c = q.data.customer;
+  const currency = q.data.currency ?? "VND";
   return (
-    <dl className="stack">
-      {Object.entries(c).map(([k, v]) => (
-        <div key={k}>
-          <dt>
-            {FIELD_LABELS[k] ?? k}
-            {q.data.unverified.includes(k) && <small className="muted"> (bot ghi, chưa xác minh)</small>}
-          </dt>
-          <dd>{v}</dd>
+    <div className="stack">
+      <dl className="stack">
+        {Object.entries(c).map(([k, v]) => (
+          <div key={k}>
+            <dt>
+              {FIELD_LABELS[k] ?? k}
+              {q.data.unverified.includes(k) && <small className="muted"> (bot ghi, chưa xác minh)</small>}
+            </dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {q.data.items.map((i) => (
+        <div key={`${i.sku}-${i.variant ?? ""}`}>
+          {i.stock_now === 0 && (
+            <p className="error" role="alert">
+              {i.name} {i.variant ?? ""} hiện đã hết hàng.
+            </p>
+          )}
+          {i.stale && (
+            <p className="muted" role="status">
+              Lưu ý: Sản phẩm {i.name} từ nguồn <code>{i.catalog_source ?? "ngoài"}</code> đã quá hạn
+              đồng bộ hoặc ngừng bán.
+            </p>
+          )}
         </div>
       ))}
-      {q.data.items.map((i) =>
-        i.stock_now === 0 ? (
-          <p key={i.sku} className="error" role="alert">
-            {i.name} {i.variant} hiện đã hết hàng.
-          </p>
-        ) : null,
+      {q.data.price_snapshot && (
+        <p className="muted">
+          Snapshot khóa giá: <strong>{formatMinorCurrency(q.data.price_snapshot.subtotal_minor, q.data.price_snapshot.currency || currency)}</strong>
+          {" · "}nguồn{" "}
+          <code>
+            {q.data.price_snapshot.items.map((it) => it.catalog_source ?? "catalog").join(", ") || "catalog"}
+          </code>
+          {q.data.external_url && (
+            <>
+              {" · "}
+              <a href={q.data.external_url} target="_blank" rel="noreferrer">
+                Link sàn/checkout
+              </a>
+            </>
+          )}
+        </p>
       )}
-    </dl>
+      {q.data.audit_events && q.data.audit_events.length > 0 && (
+        <div className="stack">
+          <strong className="muted">Nhật ký xử lý</strong>
+          <ul className="plain">
+            {q.data.audit_events.map((ev) => (
+              <li key={ev.id} className="muted">
+                {AUDIT_LABELS[ev.action] ?? ev.action} ({ev.from_status} → {ev.to_status}) ·{" "}
+                {new Date(ev.created_at).toLocaleString("vi-VN")}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 
 function Card({ o, open, onToggle }: { o: OrderRequest; open: boolean; onToggle: () => void }) {
   const act = useOrderAction();
   const [editing, setEditing] = useState(false);
+  const currency = o.currency ?? "VND";
+  const isOpen = o.status === "collecting" || o.status === "ready";
+  const isMarketplace = o.destination === "marketplace_link";
+  const badge =
+    o.status === "ready" && o.destination !== "staff_confirms"
+      ? { label: "Đã gửi link, khách tự đặt", cls: "handoff_suggested" }
+      : STATUS_BADGE[o.status];
+
   const startEdit = () => {
     if (!open) onToggle();
     setEditing(true);
   };
+
+  const primaryAction = () => {
+    if (isMarketplace) {
+      act.mutate({
+        id: o.id,
+        action: "redirect",
+        expected_version: o.version,
+        external_url: o.external_url ?? o.items.find((it) => it.url)?.url ?? undefined,
+      });
+      return;
+    }
+    act.mutate({ id: o.id, action: "confirm", expected_version: o.version });
+  };
+
+  const needsStaleOverride =
+    act.error instanceof ApiError && act.error.code === "catalog_item_stale_or_inactive";
+
   return (
     <article className="card" aria-label={`Phiếu đặt hàng của ${o.customer_name ?? "khách"}`}>
       <div className="row">
         <strong>{o.customer_name ?? "Khách"}</strong>
-        <span className={`badge ${o.status === "ready" ? "handoff_suggested" : "ok"}`}>
-          {o.status !== "ready"
-            ? "Bot đang hỏi thêm"
-            : o.destination === "staff_confirms"
-              ? "Đủ thông tin, chờ xác nhận"
-              : "Đã gửi link, khách tự đặt"}
-        </span>
+        <span className={`badge ${badge.cls}`}>{badge.label}</span>
         <span className={`channel-badge channel-${o.channel}`}>{channelLabel(o.channel)}</span>
       </div>
       <ul className="plain">
         {o.items.map((i) => (
-          <li key={i.sku}>
-            {i.name} {i.variant ?? ""} × {i.quantity || "?"} · {VND.format(i.unit_price_vnd)} đ
+          <li key={`${i.sku}-${i.variant ?? ""}`}>
+            {i.name} {i.variant ?? ""} × {i.quantity || "?"} ·{" "}
+            {formatMinorCurrency(i.unit_price_vnd, currency)}
           </li>
         ))}
       </ul>
       <p>
-        Tạm tính {VND.format(o.subtotal_vnd)} đ <small className="muted">(chưa gồm phí ship)</small>
+        Tạm tính {formatMinorCurrency(o.subtotal_vnd, currency)}{" "}
+        <small className="muted">(chưa gồm phí ship)</small>
         {o.customer.phone && <> · SĐT {o.customer.phone}</>}
       </p>
       {o.missing.length > 0 && (
@@ -176,9 +272,7 @@ function Card({ o, open, onToggle }: { o: OrderRequest; open: boolean; onToggle:
       {open && <Detail id={o.id} editing={editing} onDoneEdit={() => setEditing(false)} />}
       {act.isError && (
         <p className="error" role="alert">
-          {act.error instanceof ApiError && act.error.status === 409
-            ? "Phiếu này vừa được người khác xử lý."
-            : "Không thực hiện được. Thử lại sau."}
+          {formatBusinessError(act.error)}
         </p>
       )}
       <div className="row">
@@ -192,27 +286,54 @@ function Card({ o, open, onToggle }: { o: OrderRequest; open: boolean; onToggle:
         >
           {open ? "Ẩn chi tiết" : "Xem chi tiết"}
         </button>
-        {!editing && (
+        {isOpen && !editing && (
           <button type="button" className="link" onClick={startEdit}>
             Sửa
           </button>
         )}
-        <button type="button" disabled={act.isPending} onClick={() => act.mutate({ id: o.id, action: "confirm" })}>
-          Xác nhận
-        </button>
-        <button type="button" className="link" disabled={act.isPending} onClick={() => act.mutate({ id: o.id, action: "cancel" })}>
-          Hủy
-        </button>
+        {isOpen && (
+          <>
+            <button type="button" disabled={act.isPending} onClick={primaryAction}>
+              {isMarketplace ? "Đẩy sang sàn" : "Xác nhận"}
+            </button>
+            {needsStaleOverride && (
+              <button
+                type="button"
+                className="link"
+                disabled={act.isPending}
+                onClick={() =>
+                  act.mutate({
+                    id: o.id,
+                    action: "confirm",
+                    expected_version: o.version,
+                    allow_stale: true,
+                  })
+                }
+              >
+                Vẫn xác nhận (bỏ qua giá cũ)
+              </button>
+            )}
+            <button
+              type="button"
+              className="link"
+              disabled={act.isPending}
+              onClick={() => act.mutate({ id: o.id, action: "cancel", expected_version: o.version })}
+            >
+              Hủy
+            </button>
+          </>
+        )}
       </div>
     </article>
   );
 }
 
-/** "Đơn chờ xác nhận" & cấu hình quy trình đặt hàng (thiết kế 03 §4–§5). */
+/** "Đơn chờ xác nhận" & cấu hình quy trình đặt hàng (thiết kế 03 §4–§5 & Phase B4 OMS Lite). */
 export function OrdersPage({ canManage = false }: { canManage?: boolean }) {
   const { t } = useI18n();
   const [tab, setTab] = useState<"requests" | "flow">("requests");
-  const list = useOrderRequests();
+  const [filter, setFilter] = useState<OrderFilter>("open");
+  const list = useOrderRequests(FILTER_STATUSES[filter]);
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="admin-page">
@@ -242,6 +363,28 @@ export function OrdersPage({ canManage = false }: { canManage?: boolean }) {
           <OrderFlowTab canManage={canManage} />
         ) : (
           <>
+            <div className="row" role="group" aria-label="Lọc trạng thái đơn">
+              {(
+                [
+                  ["open", "Chờ xử lý"],
+                  ["confirmed", "Đã xác nhận"],
+                  ["redirected_external", "Chuyển sang sàn"],
+                  ["closed", "Đã hủy / Hết hạn"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={filter === key ? "active" : "link"}
+                  onClick={() => {
+                    setOpen(null);
+                    setFilter(key);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             {list.isPending && <p className="state">{t.common.loading}</p>}
             {list.isError && (
               <p className="error" role="alert">

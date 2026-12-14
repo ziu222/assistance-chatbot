@@ -13,8 +13,8 @@ import {
   type OrderEditFormValues,
 } from "../../entities/order/form";
 import { ApiError } from "../../shared/api/client";
+import { formatBusinessError, formatMinorCurrency } from "../../shared/domain";
 
-const VND = new Intl.NumberFormat("vi-VN");
 const CONFLICT_MESSAGE = "Phiếu này vừa được người khác xử lý.";
 
 function QuickEditForm({
@@ -41,7 +41,7 @@ function QuickEditForm({
     }
     setFormError(null);
     patch.mutate(
-      { id: detail.id, ...res.value },
+      { id: detail.id, ...res.value, expected_version: detail.version },
       {
         onSuccess: onDone,
         onError: (err) => {
@@ -176,11 +176,20 @@ export function ConversationOrderBanner({ conversationId }: { conversationId: st
   }
 
   const presentFields = Object.entries(order.customer).filter(([, value]) => Boolean(value));
+  const currency = order.currency ?? "VND";
+  const isMarketplace = order.destination === "marketplace_link";
 
-  const runAction = (action: "confirm" | "cancel") => {
+  const runAction = (action: "confirm" | "cancel" | "redirect") => {
     setConflictMsg(null);
     act.mutate(
-      { id: order.id, action },
+      {
+        id: order.id,
+        action,
+        expected_version: order.version,
+        ...(action === "redirect"
+          ? { external_url: order.external_url ?? order.items.find((it) => it.url)?.url ?? undefined }
+          : {}),
+      },
       {
         onSuccess: () => setEditing(false),
         onError: (err) => {
@@ -210,7 +219,7 @@ export function ConversationOrderBanner({ conversationId }: { conversationId: st
                 .join(", ")
             : "Chưa chọn món"}
           {" · "}
-          <strong>Tạm tính {VND.format(order.subtotal_vnd)} đ</strong>{" "}
+          <strong>Tạm tính {formatMinorCurrency(order.subtotal_vnd, currency)}</strong>{" "}
           <small className="muted">(chưa gồm phí ship)</small>
         </span>
         <div className="order-banner-actions">
@@ -218,9 +227,9 @@ export function ConversationOrderBanner({ conversationId }: { conversationId: st
             type="button"
             className="order-confirm-btn"
             disabled={act.isPending}
-            onClick={() => runAction("confirm")}
+            onClick={() => runAction(isMarketplace ? "redirect" : "confirm")}
           >
-            Xác nhận
+            {isMarketplace ? "Đẩy sang sàn" : "Xác nhận"}
           </button>
           <button
             type="button"
@@ -268,7 +277,7 @@ export function ConversationOrderBanner({ conversationId }: { conversationId: st
       )}
       {act.isError && !(act.error instanceof ApiError && act.error.status === 409) && (
         <p className="error order-banner-error" role="alert">
-          Không thực hiện được. Thử lại sau.
+          {formatBusinessError(act.error)}
         </p>
       )}
 
