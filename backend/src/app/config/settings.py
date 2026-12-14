@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     messenger_graph_base_url: str = "https://graph.facebook.com/v21.0"
     zalo_api_base_url: str = "https://openapi.zalo.me"
     zalo_oauth_base_url: str = "https://oauth.zaloapp.com"
+    shopee_api_base_url: str = "https://partner.shopeemobile.com"
+    shopee_sandbox_base_url: str = "https://partner.test-stable.shopeemobile.com"
+    tiktok_api_base_url: str = "https://open-api.tiktokglobalshop.com"
+    tiktok_sandbox_base_url: str = "https://open-api-sandbox.tiktokglobalshop.com"
+    pancake_api_base_url: str = "https://pages.fm/api/public_api/v1"
 
 
 @lru_cache

@@ -198,7 +198,8 @@ def check_channel_send(
         ):
             return ChannelDecision(False, "duplicate_reply_24h")
 
-    if check_delivery_ready and not capabilities.delivery_ready:
+    adapter_ready = capabilities.delivery_ready or bool((config or {}).get("chat_adapter_enabled"))
+    if check_delivery_ready and not adapter_ready:
         return ChannelDecision(False, "unsupported_provider")
 
     if provider == "messenger":

@@ -19,6 +19,11 @@ from app.modules.agent_runtime.infrastructure.run_requests import enqueue_from_o
 from app.modules.knowledge.infrastructure.catalog_sync import run_catalog_scheduler
 from app.modules.orders.infrastructure.staff_actions import run_order_maintenance
 from app.modules.outbound.infrastructure.deliveries import DeliveryWorker
+from app.modules.outbound.infrastructure.marketplace_senders import (
+    PancakeChatSender,
+    ShopeeChatSender,
+    TikTokChatSender,
+)
 from app.modules.outbound.infrastructure.messenger_sender import MessengerSender
 from app.modules.outbound.infrastructure.zalo_sender import ZaloOASender
 from app.modules.shadow.infrastructure.comparisons import run_shadow_comparisons
@@ -62,6 +67,7 @@ async def main() -> None:
     delivery_http: httpx.AsyncClient | None = None
     if settings.channel_credentials_key:
         delivery_http = httpx.AsyncClient(timeout=10.0)
+        pancake_sender = PancakeChatSender(settings.pancake_api_base_url, client=delivery_http)
         senders = {
             "messenger": MessengerSender(settings.messenger_graph_base_url, client=delivery_http),
             "zalo_oa": ZaloOASender(
@@ -69,6 +75,18 @@ async def main() -> None:
                 settings.zalo_oauth_base_url,
                 client=delivery_http,
             ),
+            "shopee": ShopeeChatSender(
+                settings.shopee_api_base_url,
+                settings.shopee_sandbox_base_url,
+                client=delivery_http,
+            ),
+            "tiktok": TikTokChatSender(
+                settings.tiktok_api_base_url,
+                settings.tiktok_sandbox_base_url,
+                client=delivery_http,
+            ),
+            "pancake_shopee": pancake_sender,
+            "pancake_tiktok": pancake_sender,
         }
         tasks.append(DeliveryWorker(factory, settings.channel_credentials_key, senders).run(stop))
     try:

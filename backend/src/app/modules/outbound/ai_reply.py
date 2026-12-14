@@ -170,10 +170,14 @@ async def send_ai_reply(
 
     # 6. Kiểm ChannelAutopilotCap + adapter kênh (Messenger 24h, Zalo OA, Sàn).
     now = datetime.now(UTC)
+    cfg_dict = cc_config if isinstance(cc_config, dict) else {}
+    effective_adapter_ready = marketplace_adapter_ready or bool(
+        cfg_dict.get("chat_adapter_enabled")
+    )
     cap = channel_autopilot_cap(
         provider,
         allow_marketplace_autopilot=allow_marketplace_autopilot,
-        marketplace_adapter_ready=marketplace_adapter_ready,
+        marketplace_adapter_ready=effective_adapter_ready,
     )
     if provider in MARKETPLACE_PROVIDERS and cap.max_mode != "autopilot":
         return SendAiResult(sent=False, blocked_reason="channel_capped_to_learning")

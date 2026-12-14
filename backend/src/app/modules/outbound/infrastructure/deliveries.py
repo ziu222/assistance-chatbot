@@ -16,6 +16,8 @@ from uuid import UUID, uuid4
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.modules.integration.domain.marketplace_chat import MARKETPLACE_CHAT_PROVIDERS
+from app.modules.integration.infrastructure.marketplace import connections as mkt_connections
 from app.modules.integration.infrastructure.messenger.connections import (
     MessengerConnection,
     by_connection_id,
@@ -26,6 +28,11 @@ from app.modules.outbound.domain.delivery import (
     ChannelSender,
     DeliveryOutcome,
     next_retry_delay,
+)
+from app.modules.outbound.infrastructure.marketplace_senders import (
+    PancakeChatSender,
+    ShopeeChatSender,
+    TikTokChatSender,
 )
 from app.modules.outbound.infrastructure.zalo_sender import (
     ZALO_TOKEN_EXPIRED_ERROR,
@@ -190,9 +197,50 @@ class DeliveryWorker:
     async def _send_with_refresh(
         self,
         item: _ClaimedDelivery,
-        conn: MessengerConnection | zalo_connections.ZaloConnection,
-        sender: ChannelSender,
+        conn: (
+            MessengerConnection
+            | zalo_connections.ZaloConnection
+            | mkt_connections.MarketplaceChatConnection
+        ),
+        sender: ChannelSender | ShopeeChatSender | TikTokChatSender | PancakeChatSender,
     ) -> DeliveryOutcome:
+        if isinstance(conn, mkt_connections.MarketplaceChatConnection):
+            try:
+                if isinstance(sender, ShopeeChatSender):
+                    return await sender.send_marketplace(
+                        env=conn.env,
+                        shop_id=conn.external_account_id,
+                        partner_id=conn.partner_id,
+                        partner_key=conn.signing_secret,
+                        access_token=conn.access_token,
+                        recipient_id=item.recipient_external_id,
+                        text=item.content,
+                    )
+                if isinstance(sender, TikTokChatSender):
+                    return await sender.send_marketplace(
+                        env=conn.env,
+                        app_key=conn.app_key,
+                        app_secret=conn.signing_secret,
+                        shop_cipher=conn.shop_cipher,
+                        access_token=conn.access_token,
+                        recipient_id=item.recipient_external_id,
+                        text=item.content,
+                    )
+                if isinstance(sender, PancakeChatSender):
+                    return await sender.send_marketplace(
+                        page_id=conn.external_account_id,
+                        page_access_token=conn.access_token,
+                        recipient_id=item.recipient_external_id,
+                        text=item.content,
+                    )
+                return await sender.send(
+                    recipient_id=item.recipient_external_id,
+                    text=item.content,
+                    access_token=conn.access_token,
+                )
+            except Exception as exc:
+                return DeliveryOutcome(ok=False, retryable=True, error=type(exc).__name__)
+
         token = (
             conn.page_access_token if isinstance(conn, MessengerConnection) else conn.access_token
         )
@@ -244,7 +292,10 @@ class DeliveryWorker:
         claimed: list[
             tuple[
                 _ClaimedDelivery,
-                MessengerConnection | zalo_connections.ZaloConnection | None,
+                MessengerConnection
+                | zalo_connections.ZaloConnection
+                | mkt_connections.MarketplaceChatConnection
+                | None,
                 str | None,
             ]
         ] = []
@@ -257,7 +308,12 @@ class DeliveryWorker:
             ).all()
             for r in rows:
                 item = _ClaimedDelivery(*r)
-                conn: MessengerConnection | zalo_connections.ZaloConnection | None = None
+                conn: (
+                    MessengerConnection
+                    | zalo_connections.ZaloConnection
+                    | mkt_connections.MarketplaceChatConnection
+                    | None
+                ) = None
                 load_error: str | None = None
                 if item.provider == "messenger":
                     try:
@@ -272,6 +328,16 @@ class DeliveryWorker:
                 elif item.provider == "zalo_oa":
                     try:
                         conn = await zalo_connections.by_connection_id(
+                            s, item.tenant_id, item.channel_connection_id, self._credentials_key
+                        )
+                    except (CredentialsKeyNotConfigured, InvalidEncryptedPayload) as exc:
+                        load_error = type(exc).__name__
+                    else:
+                        if conn is None or not conn.access_token:
+                            load_error = "connection_unavailable"
+                elif item.provider in MARKETPLACE_CHAT_PROVIDERS:
+                    try:
+                        conn = await mkt_connections.by_connection_id(
                             s, item.tenant_id, item.channel_connection_id, self._credentials_key
                         )
                     except (CredentialsKeyNotConfigured, InvalidEncryptedPayload) as exc:

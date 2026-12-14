@@ -121,7 +121,11 @@ async def test_list_conversations_filters_provider_and_includes_capabilities(
         "max_text_length": 4000,
     }
 
-    bad = await client.get("/api/v1/conversations", params={"provider": "shopee"})
+    shopee_only = await client.get("/api/v1/conversations", params={"provider": "shopee"})
+    assert shopee_only.status_code == 200
+    assert shopee_only.json()["items"] == []
+
+    bad = await client.get("/api/v1/conversations", params={"provider": "telegram"})
     assert bad.status_code == 422
 
 

@@ -63,6 +63,10 @@ def verify_token_hash(verify_token: str) -> str:
 _WEBHOOK_PATHS: dict[str, str] = {
     "messenger": "/webhooks/messenger",
     "zalo_oa": "/webhooks/zalo",
+    "shopee": "/webhooks/shopee",
+    "tiktok": "/webhooks/tiktok",
+    "pancake_shopee": "/webhooks/pancake",
+    "pancake_tiktok": "/webhooks/pancake",
 }
 
 

@@ -371,17 +371,24 @@ class AutopilotStage:
             async def _recheck_under_lock(tx: AsyncSession) -> str | None:
                 ai_enabled, auto_send, streak_limit = await tenant_switches(tx, req.tenant_id)
                 mkt_opt_in = await marketplace_autopilot_enabled(tx, req.tenant_id)
-                conv_provider = (
+                cc_row = (
                     await tx.execute(
                         text(
-                            "SELECT cc.provider FROM conversations c "
+                            "SELECT cc.provider, cc.config FROM conversations c "
                             "JOIN channel_connections cc "
                             "  ON cc.tenant_id = c.tenant_id AND cc.id = c.channel_connection_id "
                             "WHERE c.tenant_id = :t AND c.id = :c"
                         ),
                         {"t": req.tenant_id, "c": req.conversation_id},
                     )
-                ).scalar_one_or_none()
+                ).first()
+                conv_provider = cc_row.provider if cc_row is not None else "webchat"
+                cc_cfg = (
+                    cc_row.config
+                    if (cc_row is not None and isinstance(cc_row.config, dict))
+                    else {}
+                )
+                mkt_adapter_ready = bool(cc_cfg.get("chat_adapter_enabled"))
                 (
                     conv_locale,
                     autopilot_locales,
@@ -435,7 +442,7 @@ class AutopilotStage:
                         provider=conv_provider or "webchat",
                         channel_allowed=True,
                         allow_marketplace_autopilot=mkt_opt_in,
-                        marketplace_adapter_ready=False,
+                        marketplace_adapter_ready=mkt_adapter_ready,
                         catalog_stale=stale_catalog,
                         locale=conv_locale,
                         autopilot_locales=autopilot_locales,

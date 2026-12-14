@@ -38,6 +38,19 @@ class CreateZaloIn(BaseModel):
     refresh_token: str = Field(max_length=2048)
 
 
+class CreateMarketplaceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider: Literal["shopee", "tiktok", "pancake_shopee", "pancake_tiktok"]
+    env: Literal["sandbox", "live"] = "sandbox"
+    external_account_id: str = Field(max_length=256)
+    signing_secret: str = Field(max_length=2048)
+    access_token: str = Field(max_length=2048)
+    refresh_token: str | None = Field(default=None, max_length=2048)
+    partner_id: str | None = Field(default=None, max_length=256)
+    app_key: str | None = Field(default=None, max_length=256)
+    shop_cipher: str | None = Field(default=None, max_length=256)
+
+
 class CreateWebchatIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     allowed_origins: list[str] = Field(min_length=1, max_length=10)
@@ -86,6 +99,8 @@ def _channel_json(c: repo.ChannelSummary, public_origin: str) -> dict:
         data["last_seen_origin"] = c.last_seen_origin
         data["last_seen_at"] = c.last_seen_at
         data["chat_url"] = build_standalone_chat_url(public_origin, c.public_key)
+    if c.env is not None:
+        data["env"] = c.env
     return data
 
 
@@ -192,6 +207,46 @@ async def create_zalo_channel(
             409,
             "channel_exists",
             "This Zalo OA is already connected and active",
+        ) from exc
+    return JSONResponse(_channel_json(created, settings.public_origin), status_code=201)
+
+
+@router.post("/marketplace", dependencies=[Csrf])
+async def create_marketplace_channel(
+    body: CreateMarketplaceIn, request: Request, actor: CurrentStaff
+) -> JSONResponse:
+    """Create Shopee / TikTok / Pancake chat channel with Fernet-encrypted credentials."""
+    tenant_id = _require(actor, "channels.manage")
+    settings = request.app.state.settings
+    try:
+        async with request.app.state.session_factory() as s, s.begin():
+            created = await repo.create_marketplace_channel(
+                s,
+                tenant_id=tenant_id,
+                provider=body.provider,
+                env=body.env,
+                external_account_id=body.external_account_id,
+                signing_secret=body.signing_secret,
+                access_token=body.access_token,
+                refresh_token=body.refresh_token,
+                partner_id=body.partner_id,
+                app_key=body.app_key,
+                shop_cipher=body.shop_cipher,
+                credentials_key=settings.channel_credentials_key,
+            )
+    except InvalidChannelInput as exc:
+        raise ApiError(422, "invalid_request", str(exc)) from exc
+    except CredentialsKeyNotConfigured as exc:
+        raise ApiError(
+            503,
+            "credentials_key_missing",
+            "Channel credentials encryption key is not configured",
+        ) from exc
+    except repo.ChannelAlreadyExists as exc:
+        raise ApiError(
+            409,
+            "channel_exists",
+            "This marketplace shop/page is already connected and active",
         ) from exc
     return JSONResponse(_channel_json(created, settings.public_origin), status_code=201)
 
