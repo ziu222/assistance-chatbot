@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-14
+
+### Added
+- **Marketplace & Aggregator Chat Channel Adapters (Phase B7):**
+  - Migration `0038_marketplace_chat_providers` expanding `channel_connections.provider` to support `shopee`, `tiktok`, `pancake_shopee`, and `pancake_tiktok` (#209).
+  - Pure raw-body HMAC-SHA256 webhook verification & normalization (`integration/domain/marketplace_chat.py`) and public webhook endpoints `POST /webhooks/shopee`, `POST /webhooks/tiktok`, and `POST /webhooks/pancake` feeding `NormalizedChannelEvent` idempotently into `ReceiveInboundMessage` (#209).
+  - Fernet-encrypted marketplace channel connection API (`POST /api/v1/channels/marketplace`, `env: sandbox | live`), `ShopeeChatSender` (`error_business`, `shop_bound_subaccount`, `429`), `TikTokChatSender`, and `PancakeChatSender` (`reply_inbox`) wired into `DeliveryWorker`, plus Marketplace Connect UI & Inbox provider filters (#209).
+- **B5–B7 Hardening, Integration Tests & Offline Dirty-Data Evals:**
+  - Added `/webhooks/shopee`, `/webhooks/tiktok`, and `/webhooks/pancake` to `UNAUTHENTICATED_POSTS` (16 KB pre-read body cap), per-IP webhook rate limiting (`WEBHOOK_PER_IP = 120`), trusted `public_origin` Shopee signature validation, external ID path-traversal sanitization (`_safe_id`), and URL percent-encoding in TikTok/Pancake senders (#210).
+  - Added end-to-end PostgreSQL integration test suite (`tests/integration/test_marketplace_webhooks.py`) and offline Shopee/TikTok flash-sale dirty-data regression tests (`tests/unit/test_marketplace_eval_dirty_data.py`), and synced `README.md` / `README.vi.md` to mark Phases B1–B7 shipped (#210).
+
 ## [1.4.0] - 2026-12-14
 
 ### Added
@@ -75,7 +86,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Supply-chain security & container publishing: CodeQL, Trivy SARIF, Gitleaks, `pip-audit`, `npm audit`, multi-stage non-root GHCR images with SPDX SBOM and SLSA Build Provenance.
 - Automated Release Drafter, Release Gate, and SemVer GitHub Releases with SHA-256 checksums.
 
-[Unreleased]: https://github.com/ziu222/assistance-chatbot/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/ziu222/assistance-chatbot/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/ziu222/assistance-chatbot/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/ziu222/assistance-chatbot/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/ziu222/assistance-chatbot/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/ziu222/assistance-chatbot/compare/v1.1.0...v1.2.0
