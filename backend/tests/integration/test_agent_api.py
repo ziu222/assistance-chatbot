@@ -152,7 +152,12 @@ async def test_sample_rate_update(new_client, session_factory):
 async def test_ai_settings_default_off_then_toggle(new_client, session_factory):
     client, *_ = await owner(new_client, session_factory)
     r = await client.get("/api/v1/ai-settings")
-    assert r.json() == {"ai_enabled": False, "daily_cost_cap_micro": 2_000_000}
+    assert r.json() == {
+        "ai_enabled": False,
+        "daily_cost_cap_micro": 2_000_000,
+        "allow_marketplace_autopilot": False,
+        "spent_today_micro": 0,
+    }
 
     r = await client.patch(
         "/api/v1/ai-settings",
@@ -160,8 +165,21 @@ async def test_ai_settings_default_off_then_toggle(new_client, session_factory):
         headers=CSRF,
     )
     assert r.status_code == 200
-    assert r.json() == {"ai_enabled": True, "daily_cost_cap_micro": 500_000}
+    assert r.json() == {
+        "ai_enabled": True,
+        "daily_cost_cap_micro": 500_000,
+        "allow_marketplace_autopilot": False,
+        "spent_today_micro": 0,
+    }
     assert (await client.get("/api/v1/ai-settings")).json()["ai_enabled"] is True
+
+    opt_in = await client.patch(
+        "/api/v1/ai-settings",
+        json={"allow_marketplace_autopilot": True},
+        headers=CSRF,
+    )
+    assert opt_in.status_code == 200
+    assert opt_in.json()["allow_marketplace_autopilot"] is True
 
     bad = await client.patch("/api/v1/ai-settings", json={"daily_cost_cap_micro": -1}, headers=CSRF)
     assert bad.status_code == 422
