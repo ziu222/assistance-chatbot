@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import time
+from urllib.parse import quote
 
 import httpx
 
@@ -138,7 +139,8 @@ class TikTokChatSender:
         text: str,
     ) -> DeliveryOutcome:
         conv_id, _ = _split_scoped_recipient(recipient_id)
-        path = f"/customer_service/202309/conversations/{conv_id}/messages"
+        safe_conv_id = quote(conv_id, safe="")
+        path = f"/customer_service/202309/conversations/{safe_conv_id}/messages"
         ts = int(time.time())
         body_payload = {
             "type": "TEXT",
@@ -220,7 +222,9 @@ class PancakeChatSender:
         text: str,
     ) -> DeliveryOutcome:
         conv_id, _ = _split_scoped_recipient(recipient_id)
-        url = f"{self._api_base}/pages/{page_id}/conversations/{conv_id}/messages"
+        safe_page_id = quote(page_id, safe="")
+        safe_conv_id = quote(conv_id, safe="")
+        url = f"{self._api_base}/pages/{safe_page_id}/conversations/{safe_conv_id}/messages"
         params = {"page_access_token": page_access_token}
         payload = {"action": "reply_inbox", "message": text}
         try:

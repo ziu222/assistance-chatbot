@@ -31,9 +31,29 @@ from app.modules.integration.domain.normalization import InvalidInboundMessage, 
 from app.modules.integration.infrastructure.marketplace import connections as mkt_connections
 from app.shared.application.errors import TransientDatabaseError
 from app.shared.infrastructure.metrics import INBOUND_MESSAGES
+from app.shared.infrastructure.rate_limit import hashed
 from app.shared.presentation.http_errors import ApiError
+from app.shared.presentation.rate_limit import enforce_rate_limit
 
+WEBHOOK_PER_IP = 120
+MAX_WEBHOOK_BODY_BYTES = 262_144  # 256 KB
 router = APIRouter()
+
+
+async def _read_bounded_body(request: Request, provider_tag: str) -> bytes:
+    """Enforce per-IP rate limit and body size cap before reading/parsing untrusted webhook."""
+    ip = hashed(request.client.host if request.client else "unknown")
+    await enforce_rate_limit(
+        request,
+        f"mkt_wh:{provider_tag}:ip:{ip}",
+        WEBHOOK_PER_IP,
+        scope=f"marketplace_webhook_{provider_tag}_ip",
+        fail_open=True,
+    )
+    raw_body = await request.body()
+    if len(raw_body) > MAX_WEBHOOK_BODY_BYTES:
+        raise ApiError(413, "payload_too_large", "Webhook body exceeds 256 KB limit")
+    return raw_body
 
 
 async def _ingest_marketplace_event(
@@ -86,10 +106,10 @@ async def receive_shopee_webhook(
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> dict[str, Any]:
     """Receive Shopee Push v2 sellerchat webhook; verify HMAC-SHA256 on raw bytes."""
+    raw_body = await _read_bounded_body(request, "shopee")
     if not authorization:
         raise ApiError(403, "invalid_signature", "Missing webhook signature")
 
-    raw_body = await request.body()
     payload = _parse_json_object(raw_body)
     shop_id = extract_shopee_shop_id(payload)
     if not shop_id:
@@ -104,14 +124,10 @@ async def receive_shopee_webhook(
 
     public_origin = request.app.state.settings.public_origin.rstrip("/")
     webhook_url = f"{public_origin}/webhooks/shopee"
-    full_url = str(request.url)
-    valid_sig = conn is not None and (
-        verify_shopee_webhook_signature(webhook_url, raw_body, conn.signing_secret, authorization)
-        or verify_shopee_webhook_signature(full_url, raw_body, conn.signing_secret, authorization)
-    )
-    if not valid_sig:
+    if conn is None or not verify_shopee_webhook_signature(
+        webhook_url, raw_body, conn.signing_secret, authorization
+    ):
         raise ApiError(403, "invalid_signature", "Invalid webhook signature")
-    assert conn is not None
 
     item = parse_shopee_chat_webhook(payload)
     if item is None:
@@ -125,10 +141,10 @@ async def receive_tiktok_webhook(
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> dict[str, Any]:
     """Receive TikTok Shop CS webhook; verify HMAC-SHA256(app_secret, app_key + raw_body)."""
+    raw_body = await _read_bounded_body(request, "tiktok")
     if not authorization:
         raise ApiError(403, "invalid_signature", "Missing webhook signature")
 
-    raw_body = await request.body()
     payload = _parse_json_object(raw_body)
     shop_id = extract_tiktok_shop_id(payload)
     if not shop_id:
@@ -159,11 +175,11 @@ async def receive_pancake_webhook(
     x_hub_signature_256: Annotated[str | None, Header(alias="X-Hub-Signature-256")] = None,
 ) -> dict[str, Any]:
     """Receive Pancake Aggregator webhook for Shopee/TikTok; verify raw-body HMAC-SHA256."""
+    raw_body = await _read_bounded_body(request, "pancake")
     sig = x_pancake_signature or x_hub_signature_256
     if not sig:
         raise ApiError(403, "invalid_signature", "Missing webhook signature")
 
-    raw_body = await request.body()
     payload = _parse_json_object(raw_body)
     routing = extract_pancake_routing(payload)
     if routing is None:

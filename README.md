@@ -272,11 +272,12 @@ AST tests in `backend/tests/unit/test_architecture.py` enforce Clean Architectur
 | ERP BLL Phase | Scope | Status |
 |---|---|---|
 | **B1 · Shared BLL Core** | `MicroUsdBudget`, 19-capability RBAC matrix, `ActorContext`, CQS protocols, Frontend `shared/domain/` | **Shipped** |
-| **B2 · Readiness &amp; Quick-Setup** | `GET /workspace/readiness`, `BotSilenceReasonResolver`, 1-click safe onboarding command | Planned |
-| **B3 · Service Desk Workbench** | Unified Inbox/Queue/Order filters, conversation AI diagnostics, atomic auto-claim on reply | Planned |
-| **B4 · Conversational OMS Lite** | Atomic order confirmation with `OrderFlowConfig` guard, price/currency snapshot, audit trail | Planned |
-| **B5 · Knowledge MDM &amp; Policy** | Modular Knowledge MDM, 6-topic quick-fill templates, schedule presets &amp; live policy simulator | Planned |
-| **B6 · AI Trust Center** | 4-level Trust Ladder UX, FinOps budget meter, Expert diagnostics drawer &amp; ADR-0041 | Planned |
+| **B2 · Readiness &amp; Quick-Setup** | `GET /workspace/readiness`, `BotSilenceReasonResolver`, 1-click safe onboarding command | **Shipped** |
+| **B3 · Service Desk Workbench** | Unified Inbox/Queue/Order filters, conversation AI diagnostics, atomic auto-claim on reply | **Shipped** |
+| **B4 · Conversational OMS Lite** | Atomic order confirmation with `OrderFlowConfig` guard, price/currency snapshot, `redirected_external`, audit trail (`0035`) | **Shipped** |
+| **B5 · Knowledge MDM &amp; Policy** | `SourceOwnershipRule` MDM, Shopee/TikTok Sandbox→Live catalog sync (`TokenRefreshCoordinator`), 6-topic onboarding &amp; schedule presets (`0036`) | **Shipped** |
+| **B6 · AI Trust Center** | 4-level Trust Ladder UX, FinOps budget meter, `ChannelAutopilotCap`, allowlisted link/24h dedup guards, Expert drawer &amp; ADR-0041 (`0037`) | **Shipped** |
+| **B7 · Marketplace &amp; Aggregator Chat** | Raw-body HMAC webhooks &amp; senders for Shopee Direct, TikTok Shop Direct, and Pancake Bridge behind `NormalizedChannelEvent` (`0038`) | **Shipped** |
 
 ---
 

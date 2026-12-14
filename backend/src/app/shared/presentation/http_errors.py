@@ -25,6 +25,9 @@ UNAUTHENTICATED_POSTS = (
     "/api/v1/auth/login",
     "/webhooks/messenger",
     "/webhooks/zalo",
+    "/webhooks/shopee",
+    "/webhooks/tiktok",
+    "/webhooks/pancake",
 )
 
 

@@ -27,6 +27,16 @@ def _str_field(value: Any) -> str:
     return str(value).strip()
 
 
+def _safe_id(value: Any, *, max_len: int = 128) -> str:
+    """Sanitize external identifier: forbid path separators, query/fragment, traversal & Cc."""
+    raw = _str_field(value)
+    if not raw or len(raw) > max_len:
+        return ""
+    if ".." in raw or any(ch in raw for ch in ("/", "\\", "?", "#", "\r", "\n", "\x00")):
+        return ""
+    return raw
+
+
 def _parse_timestamp(raw: Any) -> datetime:
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
         ts = float(raw)
@@ -81,7 +91,7 @@ def parse_shopee_chat_webhook(payload: dict[str, Any]) -> MarketplaceChatInbound
     """Parse Shopee sellerchat inbound buyer text push; ignores seller echoes & non-text events."""
     if not isinstance(payload, dict):
         return None
-    shop_id = _str_field(payload.get("shop_id"))
+    shop_id = _safe_id(payload.get("shop_id"))
     data = payload.get("data")
     if not shop_id or not isinstance(data, dict):
         return None
@@ -101,9 +111,9 @@ def parse_shopee_chat_webhook(payload: dict[str, Any]) -> MarketplaceChatInbound
     if not text_val:
         return None
 
-    message_id = _str_field(data.get("message_id") or data.get("msg_id"))
-    conv_id = _str_field(data.get("conversation_id"))
-    buyer_id = _str_field(data.get("from_id") or data.get("buyer_id") or conv_id)
+    message_id = _safe_id(data.get("message_id") or data.get("msg_id"))
+    conv_id = _safe_id(data.get("conversation_id"))
+    buyer_id = _safe_id(data.get("from_id") or data.get("buyer_id") or conv_id)
     if not message_id or not buyer_id:
         return None
 
@@ -182,13 +192,13 @@ def parse_tiktok_chat_webhook(payload: dict[str, Any]) -> MarketplaceChatInbound
     if not text_val:
         return None
 
-    message_id = _str_field(
+    message_id = _safe_id(
         data.get("message_id")
         or payload.get("tts_notification_id")
         or data.get("tts_notification_id")
     )
-    conv_id = _str_field(data.get("conversation_id"))
-    buyer_id = _str_field(data.get("buyer_user_id") or data.get("sender_id") or conv_id)
+    conv_id = _safe_id(data.get("conversation_id"))
+    buyer_id = _safe_id(data.get("buyer_user_id") or data.get("sender_id") or conv_id)
     if not message_id or not buyer_id:
         return None
 
@@ -238,7 +248,7 @@ def extract_pancake_routing(
         provider = "pancake_tiktok"
     else:
         return None
-    page_id = _str_field(payload.get("page_id"))
+    page_id = _safe_id(payload.get("page_id"))
     if not page_id:
         return None
     return provider, page_id
@@ -261,10 +271,10 @@ def parse_pancake_webhook(payload: dict[str, Any]) -> MarketplaceChatInbound | N
     if not text_val:
         return None
 
-    message_id = _str_field(msg.get("id") or msg.get("message_id") or payload.get("message_id"))
-    conv_id = _str_field(payload.get("conversation_id") or msg.get("conversation_id"))
+    message_id = _safe_id(msg.get("id") or msg.get("message_id") or payload.get("message_id"))
+    conv_id = _safe_id(payload.get("conversation_id") or msg.get("conversation_id"))
     sender_obj = msg.get("sender") if isinstance(msg.get("sender"), dict) else {}
-    sender_id = _str_field(
+    sender_id = _safe_id(
         sender_obj.get("id") or msg.get("sender_id") or payload.get("sender_id") or conv_id
     )
     if not message_id or not sender_id:
