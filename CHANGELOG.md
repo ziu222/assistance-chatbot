@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-14
+
+### Added
+- **Operate-Mode UI Redesign & Design System:** Tailwind CSS v4 design tokens, Light/Dark theme switcher, grouped Left Sidebar navigation (`Operations`, `Setup`, `Advanced`), and redesigned Inbox, Queue, Orders, Knowledge, Policy, Channels, Agent, Learning, Shadow, and Trace pages (#193, #194, #196).
+- **ERP BLL Core Foundation (Phase B1–B3):**
+  - 19-capability RBAC matrix (`shared/domain/rbac.py`), `MicroUsdBudget` FinOps value object, unified Business Error Catalog (`frontend/src/shared/domain/errors.ts`), and typed CQS `ActorContext` foundation (#195).
+  - Workspace Readiness aggregate (`GET /api/v1/workspace/readiness`) and top-level `WorkspaceStatusBanner` (#197).
+  - Service Desk Workbench summary (`GET /api/v1/conversations/workbench-summary`), per-conversation `ConversationDiagnostics` (`GET /api/v1/conversations/{id}/diagnostics`), and `ConversationDiagnosticsCard` (#198).
+- **Conversational OMS Lite (Phase B4):** Migration `0035_oms_lite_snapshots`, immutable `order_audit_events`, catalog price/source snapshots, optimistic concurrency (`version`), CQS order handlers (`OrderFlowMode` + `redirected_external` marketplace handoff), and refreshed `OrdersPage` (#204).
+- **Knowledge MDM, Shopee/TikTok Sandbox→Live Catalog Adapter & Policy Schedule Presets (Phase B5):** Migration `0036_catalog_mdm_credentials`, `SourceOwnershipRule` blocking local edits on synced catalog items (`409 source_managed_item`), `CatalogSourceHealth`, Fernet-encrypted write-only marketplace credentials, `TokenRefreshCoordinator` (`SELECT ... FOR UPDATE`), HMAC-SHA256 signers & product mappers for Shopee/TikTok, `SCHEDULE_PRESETS` (`GET /api/v1/policy/presets`), 6-topic onboarding, and Marketplace Sync UI (#205).
+- **AI Trust Center, Channel-Aware Governance & ADR-0041 (Phase B6):** Migration `0037_channel_autopilot_cap`, `ChannelAutopilotCap` capping marketplace channels (`shopee`, `tiktok`, `pancake_*`) to `learning` (`channel_capped_to_learning`) pending owner-only `allow_marketplace_autopilot` opt-in (`Capability.AUTOPILOT_PROMOTE`), allowlisted link & Shopee 24h duplicate-reply compliance guards (`disallowed_external_link`, `duplicate_reply_24h`), expanded `ConversationDiagnostics` bottleneck classification, **Expert Diagnostics Drawer**, 4-level Trust Ladder header on `ShadowPage`, and `docs/adr/0041-erp-bll-and-channel-bounded-ai-governance.md` (#206).
+- **Security Hardening & Threat Model:** Added `THREAT-MODEL.md`, ERP BLL + Marketplace architecture plan (`docs/design/08-erp-bll-and-marketplace-plan.md`), and Level-1 security audit remediations (#203).
+
 ## [1.3.0] - 2026-12-09
 
 ### Added
@@ -62,7 +75,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Supply-chain security & container publishing: CodeQL, Trivy SARIF, Gitleaks, `pip-audit`, `npm audit`, multi-stage non-root GHCR images with SPDX SBOM and SLSA Build Provenance.
 - Automated Release Drafter, Release Gate, and SemVer GitHub Releases with SHA-256 checksums.
 
-[Unreleased]: https://github.com/ziu222/assistance-chatbot/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/ziu222/assistance-chatbot/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/ziu222/assistance-chatbot/compare/v1.3.0...v1.4.0
+[1.3.0]: https://github.com/ziu222/assistance-chatbot/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/ziu222/assistance-chatbot/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ziu222/assistance-chatbot/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/ziu222/assistance-chatbot/releases/tag/v1.0.0
