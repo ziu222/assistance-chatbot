@@ -272,11 +272,12 @@ Test AST trong `backend/tests/unit/test_architecture.py` bảo vệ ranh giới 
 | Giai đoạn ERP BLL | Phạm vi triển khai | Trạng thái |
 |---|---|---|
 | **B1 · Nền tảng BLL Chung** | `MicroUsdBudget`, ma trận RBAC 19 quyền, `ActorContext`, CQS protocols, Frontend `shared/domain/` | **Đã hoàn thành** |
-| **B2 · Readiness &amp; Thiết lập 1 chạm** | `GET /workspace/readiness`, `BotSilenceReasonResolver`, kích hoạt nhanh an toàn | Kế hoạch |
-| **B3 · Bàn làm việc CSKH Hợp nhất** | Lọc Cần xử lý / Có đơn ngay tại Hộp thư, chẩn đoán lý do AI dừng, tự nhận khi trả lời | Kế hoạch |
-| **B4 · Quản lý Đơn hàng (OMS Lite)** | Xác nhận đơn theo `OrderFlowConfig`, khóa giá/tiền tệ tại thời điểm chốt, audit log | Kế hoạch |
-| **B5 · Kho Tri thức MDM &amp; Lịch làm việc** | Tách module Kho tri thức, mẫu điền nhanh 6 chủ đề, preset giờ mở cửa &amp; mô phỏng trực tiếp | Kế hoạch |
-| **B6 · Trung tâm Tin cậy AI 4 Cấp** | Giao diện Thang tin cậy 4 cấp, thanh ngân sách FinOps, ngăn Chuyên gia &amp; ADR-0041 | Kế hoạch |
+| **B2 · Readiness &amp; Thiết lập 1 chạm** | `GET /workspace/readiness`, `BotSilenceReasonResolver`, kích hoạt nhanh an toàn | **Đã hoàn thành** |
+| **B3 · Bàn làm việc CSKH Hợp nhất** | Lọc Cần xử lý / Có đơn ngay tại Hộp thư, chẩn đoán lý do AI dừng, tự nhận khi trả lời | **Đã hoàn thành** |
+| **B4 · Quản lý Đơn hàng (OMS Lite)** | Xác nhận đơn theo `OrderFlowConfig`, khóa giá/tiền tệ tại thời điểm chốt, `redirected_external`, audit log (`0035`) | **Đã hoàn thành** |
+| **B5 · Kho Tri thức MDM &amp; Lịch làm việc** | `SourceOwnershipRule` MDM, đồng bộ catalog Shopee/TikTok Sandbox→Live (`TokenRefreshCoordinator`), mẫu 6 chủ đề &amp; preset lịch (`0036`) | **Đã hoàn thành** |
+| **B6 · Trung tâm Tin cậy AI 4 Cấp** | Thang tin cậy 4 cấp, thanh ngân sách FinOps, `ChannelAutopilotCap`, chặn link ngoài/lặp 24h, Expert Drawer &amp; ADR-0041 (`0037`) | **Đã hoàn thành** |
+| **B7 · Adapter Chat Sàn &amp; Aggregator** | Webhook raw-body HMAC &amp; sender cho Shopee Direct, TikTok Shop Direct, Pancake Bridge dưới cùng `NormalizedChannelEvent` (`0038`) | **Đã hoàn thành** |
 
 ---
 
