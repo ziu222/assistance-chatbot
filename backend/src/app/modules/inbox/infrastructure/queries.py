@@ -13,7 +13,11 @@ from app.modules.inbox.domain.diagnostics import (
     LatestRunSummary,
     evaluate_conversation_diagnostics,
 )
-from app.modules.outbound.domain.channels import capabilities_for
+from app.modules.outbound.domain.channels import (
+    capabilities_for,
+    has_disallowed_external_link,
+    is_duplicate_reply_in_window,
+)
 from app.shared.domain.tenant import TenantContext
 
 _SELECT = (
@@ -204,6 +208,8 @@ async def get_conversation_diagnostics(
                   c.status,
                   c.handling,
                   ch.provider,
+                  ch.status AS connection_status,
+                  ch.config AS connection_config,
                   (SELECT max(m.occurred_at) FROM messages m
                     WHERE m.tenant_id = c.tenant_id AND m.conversation_id = c.id
                       AND m.sender_type = 'customer') AS last_customer_at,
@@ -216,6 +222,11 @@ async def get_conversation_diagnostics(
                       WHERE tenant_id = c.tenant_id),
                     0
                   ) AS daily_cost_cap_micro,
+                  COALESCE(
+                    (SELECT allow_marketplace_autopilot FROM tenant_ai_settings
+                      WHERE tenant_id = c.tenant_id),
+                    false
+                  ) AS allow_marketplace_autopilot,
                   COALESCE(
                     (SELECT sum(cost_micro) FROM usage_events
                       WHERE tenant_id = c.tenant_id
@@ -281,11 +292,61 @@ async def get_conversation_diagnostics(
         )
 
     caps = capabilities_for(row.provider)
+    now = datetime.now(UTC)
     expires_at = (
         row.last_customer_at + caps.reply_window
         if caps is not None and caps.reply_window is not None and row.last_customer_at is not None
         else None
     )
+
+    cfg = row.connection_config if isinstance(row.connection_config, dict) else {}
+    provider_auth_expired = (
+        row.connection_status == "auth_expired" or cfg.get("health_status") == "auth_expired"
+    )
+
+    latest_draft_link_restricted = False
+    latest_draft_duplicate_24h = False
+    if caps is not None and (
+        caps.allowed_link_domains is not None or caps.dedup_window is not None
+    ):
+        latest_draft_text = (
+            await s.execute(
+                text(
+                    "SELECT d.text FROM agent_drafts d "
+                    "JOIN agent_runs r ON r.tenant_id = d.tenant_id AND r.id = d.run_id "
+                    "WHERE d.tenant_id = :t AND r.conversation_id = :id "
+                    "ORDER BY d.created_at DESC LIMIT 1"
+                ),
+                {"t": ctx.tenant_id, "id": conversation_id},
+            )
+        ).scalar_one_or_none()
+        if latest_draft_text:
+            latest_draft_link_restricted = has_disallowed_external_link(
+                latest_draft_text, caps.allowed_link_domains
+            )
+            if caps.dedup_window is not None:
+                recent_rows = (
+                    await s.execute(
+                        text(
+                            "SELECT m.content, m.occurred_at FROM messages m "
+                            "WHERE m.tenant_id = :t AND m.conversation_id = :id "
+                            "  AND m.direction = 'outbound' AND m.content IS NOT NULL "
+                            "  AND m.occurred_at >= :since "
+                            "ORDER BY m.occurred_at DESC LIMIT 50"
+                        ),
+                        {
+                            "t": ctx.tenant_id,
+                            "id": conversation_id,
+                            "since": now - caps.dedup_window,
+                        },
+                    )
+                ).all()
+                latest_draft_duplicate_24h = is_duplicate_reply_in_window(
+                    latest_draft_text,
+                    [(r.content, r.occurred_at) for r in recent_rows],
+                    now=now,
+                    window=caps.dedup_window,
+                )
 
     return evaluate_conversation_diagnostics(
         ConversationDiagnosticsInput(
@@ -293,7 +354,7 @@ async def get_conversation_diagnostics(
             handling=row.handling,
             provider=row.provider,
             reply_window_expires_at=expires_at,
-            now=datetime.now(UTC),
+            now=now,
             ai_enabled=bool(row.ai_enabled),
             daily_cost_cap_micro=int(row.daily_cost_cap_micro),
             spent_today_micro=int(row.spent_today_micro),
@@ -302,6 +363,11 @@ async def get_conversation_diagnostics(
             open_handoff_reason=row.open_handoff_reason,
             pending_order_count=int(row.pending_order_count),
             latest_run=latest_run,
+            allow_marketplace_autopilot=bool(row.allow_marketplace_autopilot),
+            marketplace_adapter_ready=bool(caps.delivery_ready) if caps is not None else False,
+            provider_auth_expired=provider_auth_expired,
+            latest_draft_link_restricted=latest_draft_link_restricted,
+            latest_draft_duplicate_24h=latest_draft_duplicate_24h,
         )
     )
 
@@ -311,6 +377,10 @@ def diagnostics_json(d: ConversationDiagnostics) -> dict:
         "automation_active": d.automation_active,
         "status_code": d.status_code,
         "reason_code": d.reason_code,
+        "bottleneck": d.bottleneck,
+        "channel_max_mode": d.channel_max_mode,
+        "daily_cost_cap_micro": d.daily_cost_cap_micro,
+        "spent_today_micro": d.spent_today_micro,
         "reply_window_status": d.reply_window_status,
         "reply_window_expires_at": (
             d.reply_window_expires_at.isoformat() if d.reply_window_expires_at else None

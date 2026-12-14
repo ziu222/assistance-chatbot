@@ -94,6 +94,8 @@ class SendStaffMessage:
                     replies_since_customer=channel_state.outbound_since_customer,
                     config=channel_state.config,
                     text_length=len(text),
+                    text=text,
+                    recent_replies=channel_state.recent_replies,
                 )
                 if not decision.allowed:
                     raise ChannelSendBlocked(decision.reason or "channel_blocked")

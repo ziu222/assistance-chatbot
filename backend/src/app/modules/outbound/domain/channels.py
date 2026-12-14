@@ -11,17 +11,40 @@ Hàm thuần, không I/O:
   sản phẩm đã bị ẩn/xóa), chặn bằng `catalog_stale` để lùi về Learning.
 """
 
+import hashlib
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import urlparse
 
 from app.shared.domain.text import extract_amounts
 
 MESSENGER_WINDOW = timedelta(hours=24)
 ZALO_OA_WINDOW = timedelta(hours=48)
 ZALO_OA_MAX_REPLIES = 8
+SHOPEE_DEDUP_WINDOW = timedelta(hours=24)
 DEFAULT_CATALOG_MAX_AGE_HOURS = 24
+
+SHOPEE_ALLOWED_DOMAINS: tuple[str, ...] = (
+    "shopee.vn",
+    "shope.ee",
+    "s.shopee.vn",
+    "shopee.com",
+    "shopee.sg",
+)
+TIKTOK_ALLOWED_DOMAINS: tuple[str, ...] = (
+    "tiktok.com",
+    "shop.tiktok.com",
+    "vt.tiktok.com",
+    "vm.tiktok.com",
+)
+_URL_RE = re.compile(r"https?://[^\s<>\"')]+", re.IGNORECASE)
+_OFF_PLATFORM_HANDLE_RE = re.compile(
+    r"(?<![A-Za-z0-9.-])(?:zalo\.me|t\.me|fb\.me|m\.me)/\S+",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -30,6 +53,9 @@ class ChannelCapabilities:
     supports_links: bool
     supports_buttons: bool
     max_text_length: int
+    allowed_link_domains: tuple[str, ...] | None = None
+    dedup_window: timedelta | None = None
+    delivery_ready: bool = True
 
 
 CHANNEL_CAPABILITIES: dict[str, ChannelCapabilities] = {
@@ -51,12 +77,92 @@ CHANNEL_CAPABILITIES: dict[str, ChannelCapabilities] = {
         supports_buttons=True,
         max_text_length=2_000,
     ),
+    "shopee": ChannelCapabilities(
+        reply_window=None,
+        supports_links=True,
+        supports_buttons=False,
+        max_text_length=2_000,
+        allowed_link_domains=SHOPEE_ALLOWED_DOMAINS,
+        dedup_window=SHOPEE_DEDUP_WINDOW,
+        delivery_ready=False,
+    ),
+    "tiktok": ChannelCapabilities(
+        reply_window=None,
+        supports_links=True,
+        supports_buttons=False,
+        max_text_length=2_000,
+        allowed_link_domains=TIKTOK_ALLOWED_DOMAINS,
+        dedup_window=None,
+        delivery_ready=False,
+    ),
+    "pancake_shopee": ChannelCapabilities(
+        reply_window=None,
+        supports_links=True,
+        supports_buttons=False,
+        max_text_length=2_000,
+        allowed_link_domains=SHOPEE_ALLOWED_DOMAINS,
+        dedup_window=SHOPEE_DEDUP_WINDOW,
+        delivery_ready=False,
+    ),
+    "pancake_tiktok": ChannelCapabilities(
+        reply_window=None,
+        supports_links=True,
+        supports_buttons=False,
+        max_text_length=2_000,
+        allowed_link_domains=TIKTOK_ALLOWED_DOMAINS,
+        dedup_window=None,
+        delivery_ready=False,
+    ),
 }
 
 
 def capabilities_for(provider: str) -> ChannelCapabilities | None:
     """Trả `ChannelCapabilities` của kênh, hoặc `None` nếu kênh chưa được hỗ trợ."""
     return CHANNEL_CAPABILITIES.get(provider)
+
+
+def _domain_matches(host: str, allowed_domains: tuple[str, ...]) -> bool:
+    normalized = host.strip().lower().rstrip(".")
+    return any(normalized == d or normalized.endswith(f".{d}") for d in allowed_domains)
+
+
+def has_disallowed_external_link(text: str, allowed_domains: tuple[str, ...] | None) -> bool:
+    """Phát hiện URL ngoài allowlist của sàn hoặc link điều hướng off-platform (Zalo/FB/TG)."""
+    if not text or allowed_domains is None:
+        return False
+    if _OFF_PLATFORM_HANDLE_RE.search(text):
+        return True
+    for raw_url in _URL_RE.findall(text):
+        cleaned = raw_url.rstrip(".,;:!?)]}")
+        host = urlparse(cleaned).hostname
+        if not host or not _domain_matches(host, allowed_domains):
+            return True
+    return False
+
+
+def normalize_reply_hash(text: str) -> str:
+    """Hash chuẩn hóa nội dung trả lời để phát hiện lặp nguyên văn trong cửa sổ chống spam."""
+    normalized = " ".join(text.split()).lower()
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def is_duplicate_reply_in_window(
+    text: str,
+    recent_replies: Sequence[tuple[str, datetime]],
+    *,
+    now: datetime,
+    window: timedelta,
+) -> bool:
+    """Trả True nếu đã gửi nguyên văn nội dung giống hệt tới cùng buyer trong `window`."""
+    normalized = " ".join(text.split()).lower()
+    if not normalized or not recent_replies:
+        return False
+    target_hash = normalize_reply_hash(text)
+    for prev_text, sent_at in recent_replies:
+        age = now - sent_at
+        if timedelta(0) <= age <= window and normalize_reply_hash(prev_text) == target_hash:
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -73,10 +179,26 @@ def check_channel_send(
     replies_since_customer: int = 0,
     config: Mapping[str, Any] | None = None,
     text_length: int | None = None,
+    text: str | None = None,
+    recent_replies: Sequence[tuple[str, datetime]] = (),
+    check_delivery_ready: bool = True,
 ) -> ChannelDecision:
-    """Kiểm tra điều kiện gửi tin theo từng adapter kênh (cửa sổ, hạn mức, độ dài tối đa)."""
+    """Kiểm tra điều kiện gửi tin theo từng adapter kênh (cửa sổ, hạn mức, độ dài, link, dedup)."""
     capabilities = capabilities_for(provider)
     if capabilities is None:
+        return ChannelDecision(False, "unsupported_provider")
+
+    if text is not None and capabilities.allowed_link_domains is not None:
+        if has_disallowed_external_link(text, capabilities.allowed_link_domains):
+            return ChannelDecision(False, "disallowed_external_link")
+
+    if text is not None and capabilities.dedup_window is not None:
+        if is_duplicate_reply_in_window(
+            text, recent_replies, now=now, window=capabilities.dedup_window
+        ):
+            return ChannelDecision(False, "duplicate_reply_24h")
+
+    if check_delivery_ready and not capabilities.delivery_ready:
         return ChannelDecision(False, "unsupported_provider")
 
     if provider == "messenger":
@@ -91,7 +213,10 @@ def check_channel_send(
         if replies_since_customer >= ZALO_OA_MAX_REPLIES:
             return ChannelDecision(False, "zalo_reply_limit")
 
-    if text_length is not None and text_length > capabilities.max_text_length:
+    effective_len = (
+        text_length if text_length is not None else (len(text) if text is not None else None)
+    )
+    if effective_len is not None and effective_len > capabilities.max_text_length:
         return ChannelDecision(False, "message_too_long")
     return ChannelDecision(True)
 

@@ -1,5 +1,6 @@
 import type {
   AutomationStatusCode,
+  BottleneckCode,
   ConversationReasonCode,
   ReplyWindowStatus,
 } from "./api";
@@ -24,10 +25,21 @@ export const DIAGNOSTIC_REASON_TEXT: Record<ConversationReasonCode, string> = {
   daily_budget_exhausted: "Cửa hàng đã sử dụng hết hạn mức ngân sách AI trong ngày.",
   no_agent_on_channel: "Kênh kết nối này chưa được gán Trợ lý AI phụ trách.",
   agent_mode_manual: "Trợ lý AI của kênh đang thiết lập ở chế độ Thủ công.",
+  provider_auth_expired: "OAuth token của kênh đã hết hạn; cần kết nối lại trước khi phản hồi.",
   reply_window_expired: "Đã quá khung thời gian phản hồi cho phép của kênh nhắn tin.",
+  marketplace_link_restricted: "Bản nháp chứa link ngoài danh sách domain sàn cho phép; giữ ở Learning để nhân viên rà soát.",
+  duplicate_reply_24h: "Bản nháp trùng nội dung đã gửi cho khách này trong 24 giờ qua (chặn theo quy tắc Shopee).",
+  channel_capped_to_learning: "Kênh sàn TMĐT được giới hạn ở chế độ Learning để bảo vệ chính sách sàn; nhân viên duyệt nháp 1 chạm.",
   shadow_draft_only: "Trợ lý AI tạo bản nháp nội bộ để kiểm định chất lượng, chưa gửi tới khách hàng.",
   learning_assisted: "Trợ lý AI chuẩn bị sẵn câu trả lời gợi ý để nhân viên duyệt trước khi gửi.",
   autopilot_enabled: "Trợ lý AI tự động phản hồi cho các nhóm yêu cầu đã đạt chuẩn kiểm định.",
+};
+
+export const BOTTLENECK_META: Record<BottleneckCode, StatusPresentation> = {
+  none: { label: "Không vướng giới hạn", tone: "neutral" },
+  ai: { label: "Nút thắt: Cấu hình AI", tone: "warn" },
+  budget: { label: "Nút thắt: Ngân sách FinOps", tone: "warn" },
+  channel_policy: { label: "Nút thắt: Chính sách kênh / sàn", tone: "info" },
 };
 
 export const REPLY_WINDOW_META: Record<ReplyWindowStatus, StatusPresentation> = {

@@ -13,6 +13,7 @@ from app.modules.agent_management.infrastructure import repository as repo
 from app.modules.agent_management.infrastructure.templates import load_templates
 from app.modules.identity.domain.authorization import StaffActor, authorize
 from app.modules.identity.presentation.http.auth import Csrf, CurrentStaff
+from app.shared.domain.rbac import Capability, has_capability
 from app.shared.presentation.http_errors import ApiError
 
 router = APIRouter(prefix="/api/v1")
@@ -37,6 +38,7 @@ class AiSettingsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ai_enabled: bool | None = None
     daily_cost_cap_micro: int | None = Field(default=None, ge=0)
+    allow_marketplace_autopilot: bool | None = None
 
 
 def _require(actor: StaffActor, action: str) -> UUID:
@@ -167,17 +169,33 @@ async def get_ai_settings(request: Request, actor: CurrentStaff) -> dict:
     return {
         "ai_enabled": settings.ai_enabled,
         "daily_cost_cap_micro": settings.daily_cost_cap_micro,
+        "allow_marketplace_autopilot": settings.allow_marketplace_autopilot,
+        "spent_today_micro": settings.spent_today_micro,
     }
 
 
 @router.patch("/ai-settings", dependencies=[Csrf])
 async def update_ai_settings(body: AiSettingsIn, request: Request, actor: CurrentStaff) -> dict:
     tenant_id = _require(actor, "agent.manage")
+    if body.allow_marketplace_autopilot is not None and not has_capability(
+        actor.role, Capability.AUTOPILOT_PROMOTE
+    ):
+        raise ApiError(
+            403,
+            "forbidden",
+            "Only shop owner can configure marketplace autopilot opt-in",
+        )
     async with request.app.state.session_factory() as s, s.begin():
         settings = await repo.upsert_ai_settings(
-            s, tenant_id, ai_enabled=body.ai_enabled, daily_cost_cap_micro=body.daily_cost_cap_micro
+            s,
+            tenant_id,
+            ai_enabled=body.ai_enabled,
+            daily_cost_cap_micro=body.daily_cost_cap_micro,
+            allow_marketplace_autopilot=body.allow_marketplace_autopilot,
         )
     return {
         "ai_enabled": settings.ai_enabled,
         "daily_cost_cap_micro": settings.daily_cost_cap_micro,
+        "allow_marketplace_autopilot": settings.allow_marketplace_autopilot,
+        "spent_today_micro": settings.spent_today_micro,
     }

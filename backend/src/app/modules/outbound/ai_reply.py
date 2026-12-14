@@ -25,8 +25,13 @@ from app.modules.conversation.application.receive_inbound_message import (
     EVENT_SCHEMA_VERSION,
     PREVIEW_LENGTH,
 )
-from app.modules.outbound.domain.channels import check_channel_send
-from app.modules.outbound.domain.gate import AI_SEND_PROVIDERS, DEFAULT_MAX_BOT_STREAK
+from app.modules.outbound.domain.channels import capabilities_for, check_channel_send
+from app.modules.outbound.domain.gate import (
+    AI_SEND_PROVIDERS,
+    DEFAULT_MAX_BOT_STREAK,
+    MARKETPLACE_PROVIDERS,
+    channel_autopilot_cap,
+)
 from app.modules.outbound.infrastructure.deliveries import enqueue_delivery
 
 RecheckFn = Callable[[AsyncSession], Awaitable[str | None]]
@@ -52,6 +57,8 @@ async def send_ai_reply(
     content: str,
     max_bot_streak: int = DEFAULT_MAX_BOT_STREAK,
     channel_allowed: bool = True,
+    allow_marketplace_autopilot: bool = False,
+    marketplace_adapter_ready: bool = False,
     recheck: RecheckFn | None = None,
 ) -> SendAiResult:
     """Khóa hội thoại, kiểm lại mọi điều kiện tranh chấp rồi ghi tin `bot` + outbox.
@@ -161,8 +168,33 @@ async def send_ai_reply(
     if streak_row.bot_streak >= max_bot_streak:
         return SendAiResult(sent=False, blocked_reason="bot_streak")
 
-    # 6. Kiểm kênh được phép gửi qua adapter kênh (webchat, Messenger 24h, Zalo OA §5.4).
+    # 6. Kiểm ChannelAutopilotCap + adapter kênh (Messenger 24h, Zalo OA, Sàn).
     now = datetime.now(UTC)
+    cap = channel_autopilot_cap(
+        provider,
+        allow_marketplace_autopilot=allow_marketplace_autopilot,
+        marketplace_adapter_ready=marketplace_adapter_ready,
+    )
+    if provider in MARKETPLACE_PROVIDERS and cap.max_mode != "autopilot":
+        return SendAiResult(sent=False, blocked_reason="channel_capped_to_learning")
+
+    caps = capabilities_for(provider)
+    recent_replies: list[tuple[str, datetime]] = []
+    if caps is not None and caps.dedup_window is not None:
+        recent_rows = (
+            await s.execute(
+                text(
+                    "SELECT content, occurred_at FROM messages "
+                    "WHERE tenant_id = :t AND conversation_id = :c "
+                    "  AND direction = 'outbound' AND content IS NOT NULL "
+                    "  AND occurred_at >= :since "
+                    "ORDER BY occurred_at DESC LIMIT 50"
+                ),
+                {"t": tenant_id, "c": conversation_id, "since": now - caps.dedup_window},
+            )
+        ).all()
+        recent_replies = [(r.content, r.occurred_at) for r in recent_rows]
+
     channel_decision = check_channel_send(
         provider,
         last_customer_at=latest_customer_at,
@@ -170,8 +202,15 @@ async def send_ai_reply(
         replies_since_customer=streak_row.outbound_since,
         config=cc_config if isinstance(cc_config, dict) else None,
         text_length=len(content),
+        text=content,
+        recent_replies=recent_replies,
     )
-    if provider not in AI_SEND_PROVIDERS or not channel_allowed or not channel_decision.allowed:
+    if channel_decision.reason in ("disallowed_external_link", "duplicate_reply_24h"):
+        return SendAiResult(sent=False, blocked_reason=channel_decision.reason)
+    if provider in MARKETPLACE_PROVIDERS:
+        if not channel_allowed or not channel_decision.allowed:
+            return SendAiResult(sent=False, blocked_reason="channel")
+    elif provider not in AI_SEND_PROVIDERS or not channel_allowed or not channel_decision.allowed:
         return SendAiResult(sent=False, blocked_reason="channel")
 
     sequence, message_id = last_sequence + 1, uuid4()

@@ -30,7 +30,10 @@ def test_capabilities_for_known_and_unknown_providers():
         supports_buttons=True,
         max_text_length=2_000,
     )
-    assert capabilities_for("shopee") is None
+    assert capabilities_for("shopee") is not None
+    assert capabilities_for("shopee").delivery_ready is False
+    assert capabilities_for("shopee").dedup_window == timedelta(hours=24)
+    assert capabilities_for("tiktok") is not None
     assert capabilities_for("unknown") is None
 
 

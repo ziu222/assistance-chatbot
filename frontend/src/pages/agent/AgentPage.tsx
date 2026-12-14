@@ -9,7 +9,7 @@ import {
   useUpdateAiSettings,
   type Agent,
 } from "../../entities/agent/api";
-import { formatBusinessError, microToUsd, usdToMicro } from "../../shared/domain";
+import { evaluateBudgetHealth, formatBusinessError, formatUsdFromMicro, microToUsd, usdToMicro } from "../../shared/domain";
 import { useI18n } from "../../shared/i18n";
 
 function errorText(e: unknown): string {
@@ -22,18 +22,29 @@ function errorText(e: unknown): string {
   });
 }
 
-function AiSwitch({ canManage }: { canManage: boolean }) {
+function AiSwitch({ canManage, isOwner }: { canManage: boolean; isOwner: boolean }) {
   const { t } = useI18n();
   const settings = useAiSettings();
   const update = useUpdateAiSettings();
   const [cap, setCap] = useState<string | null>(null);
   if (!settings.data) return <p className="state">{t.common.loading}</p>;
-  const { ai_enabled, daily_cost_cap_micro } = settings.data;
+  const {
+    ai_enabled,
+    daily_cost_cap_micro,
+    allow_marketplace_autopilot = false,
+    spent_today_micro = 0,
+  } = settings.data;
   const capUsd = cap ?? String(microToUsd(daily_cost_cap_micro));
+  const budget = evaluateBudgetHealth(daily_cost_cap_micro, spent_today_micro);
 
   return (
-    <section className="card" aria-labelledby="ai-switch">
-      <h2 id="ai-switch">{t.agent.aiSwitchTitle}</h2>
+    <section className="card stack" aria-labelledby="ai-switch">
+      <div className="row">
+        <h2 id="ai-switch">{t.agent.aiSwitchTitle}</h2>
+        <span className={`badge ${budget.status === "exhausted" ? "failed" : "approved"}`}>
+          FinOps hôm nay: {formatUsdFromMicro(budget.spentMicro)} / {formatUsdFromMicro(budget.capMicro)} ({budget.utilizationPct}%)
+        </span>
+      </div>
       <label className="row">
         <input
           type="checkbox"
@@ -44,6 +55,17 @@ function AiSwitch({ canManage }: { canManage: boolean }) {
         <span>
           {ai_enabled ? t.agent.aiEnabled : t.agent.aiDisabled}{" "}
           <small className="muted">(kill switch: tắt là dừng mọi run ngay)</small>
+        </span>
+      </label>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={allow_marketplace_autopilot}
+          disabled={!isOwner || update.isPending}
+          onChange={(e) => update.mutate({ allow_marketplace_autopilot: e.target.checked })}
+        />
+        <span>
+          Cho phép mở Autopilot cho kênh sàn TMĐT (chỉ Owner · mặc định giữ ở Learning)
         </span>
       </label>
       <form
@@ -102,6 +124,7 @@ function AgentCard({ agent, canManage }: { agent: Agent; canManage: boolean }) {
           >
             <option value="manual">Manual (không chạy AI)</option>
             <option value="shadow">Shadow (soạn nháp, không gửi)</option>
+            <option value="learning">Learning (nháp gợi ý cho nhân viên duyệt)</option>
           </select>
         </label>
         <form
@@ -210,14 +233,14 @@ function CreateAgent() {
   );
 }
 
-export function AgentPage({ canManage }: { canManage: boolean }) {
+export function AgentPage({ canManage, isOwner = false }: { canManage: boolean; isOwner?: boolean }) {
   const { t } = useI18n();
   const agents = useAgents();
   return (
     <div className="admin-page">
       <h1>{t.agent.title}</h1>
       {!canManage && <p className="muted">{t.agent.viewOnlyNote}</p>}
-      <AiSwitch canManage={canManage} />
+      <AiSwitch canManage={canManage} isOwner={isOwner} />
       {agents.isPending && <p className="state">{t.common.loading}</p>}
       {agents.isError && (
         <p className="error" role="alert">

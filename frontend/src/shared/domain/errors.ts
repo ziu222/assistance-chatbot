@@ -24,6 +24,10 @@ const CODE_MESSAGES: Record<string, string> = {
   missing_credentials: "Vui lòng nhập đầy đủ credentials kết nối sàn.",
   credentials_key_missing: "Máy chủ chưa cấu hình khóa mã hóa credentials.",
   auth_expired: "OAuth token của nguồn đã hết hạn; vui lòng kết nối lại.",
+  disallowed_external_link: "Tin nhắn chứa link ngoài sàn không được phép trên kênh TMĐT này.",
+  duplicate_reply_24h: "Nội dung trùng với tin đã gửi cho khách này trong 24 giờ gần đây (chống spam Shopee).",
+  channel_capped_to_learning: "Kênh sàn đang bị giới hạn ở chế độ Learning để bảo vệ chính sách sàn.",
+  provider_auth_expired: "OAuth token của kênh đã hết hạn; vui lòng kết nối lại.",
   forbidden: "Bạn không có quyền thực hiện thao tác này.",
 };
 

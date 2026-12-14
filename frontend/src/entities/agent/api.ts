@@ -7,14 +7,19 @@ export type Agent = {
   channel_connection_id: string;
   template_key: string;
   template_version: number;
-  mode: "manual" | "shadow";
+  mode: "manual" | "shadow" | "learning";
   shadow_sample_rate: number;
   version: number; // optimistic concurrency: gửi lại khi sửa
   current_version: { id: string; version_number: number };
 };
 export type Template = { key: string; version: number; default_mode: string; intents: Record<string, string> };
 export type Connection = { id: string; provider: string; status: string; agent_id: string | null };
-export type AiSettings = { ai_enabled: boolean; daily_cost_cap_micro: number };
+export type AiSettings = {
+  ai_enabled: boolean;
+  daily_cost_cap_micro: number;
+  allow_marketplace_autopilot?: boolean;
+  spent_today_micro?: number;
+};
 
 const keys = {
   agents: ["agents"] as const,
