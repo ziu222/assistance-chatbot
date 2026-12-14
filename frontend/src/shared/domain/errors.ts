@@ -13,6 +13,13 @@ const CODE_MESSAGES: Record<string, string> = {
   eval_gate_failed: "Cấu hình mới chưa vượt qua bài kiểm tra an toàn. Vui lòng kiểm tra lại kiến thức hoặc bản nháp.",
   budget_exhausted: "Cửa hàng đã chạm hạn mức chi phí AI trong ngày.",
   missing_required_fields: "Vui lòng điền đầy đủ các thông tin bắt buộc trước khi xác nhận.",
+  order_already_closed: "Phiếu đặt hàng đã được xử lý hoặc hết hạn. Hệ thống sẽ tải trạng thái mới nhất.",
+  use_external_redirect: "Đơn này thuộc luồng link sàn. Hãy dùng nút Chuyển hướng sàn.",
+  catalog_item_stale_or_inactive: "Sản phẩm đồng bộ từ nguồn ngoài đã quá hạn hoặc ngừng bán. Hãy kiểm tra lại giá trước khi xác nhận.",
+  invalid_payment_method: "Phương thức thanh toán không nằm trong cấu hình quy trình đơn.",
+  missing_external_url: "Chưa có link sản phẩm/sàn hợp lệ để chuyển hướng đơn.",
+  invalid_external_url: "Link chuyển hướng không hợp lệ (cần bắt đầu bằng http:// hoặc https://).",
+  redirect_not_applicable: "Quy trình đơn hiện tại không dùng luồng chuyển hướng link ngoài.",
   forbidden: "Bạn không có quyền thực hiện thao tác này.",
 };
 

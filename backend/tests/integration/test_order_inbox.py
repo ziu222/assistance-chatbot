@@ -258,3 +258,91 @@ async def test_list_filters_by_conversation_id_and_isolates_tenants(app_client, 
     assert (await other.get(f"/api/v1/order-requests?conversation_id={conv1}")).json()[
         "items"
     ] == []
+
+
+async def test_oms_lite_version_conflict_snapshot_and_marketplace_redirect(
+    app_client, session_factory
+):
+    client, ctx, conv, rid = await shop_with_request(app_client, session_factory)
+    detail = (await client.get(f"/api/v1/order-requests/{rid}")).json()
+    v1 = detail["version"]
+
+    # Sai expected_version ⇒ 409 version_conflict
+    stale_patch = await client.patch(
+        f"/api/v1/order-requests/{rid}",
+        json={"customer": {"address": "12 Lê Lợi"}, "expected_version": v1 + 1},
+        headers=CSRF,
+    )
+    assert stale_patch.status_code == 409
+
+    # Sửa đúng version và chốt đơn ⇒ khóa snapshot giá & audit log
+    edited = (
+        await client.patch(
+            f"/api/v1/order-requests/{rid}",
+            json={"customer": {"address": "12 Lê Lợi"}, "expected_version": v1},
+            headers=CSRF,
+        )
+    ).json()
+    assert edited["version"] > v1
+
+    confirmed = (
+        await client.post(
+            f"/api/v1/order-requests/{rid}/confirm",
+            json={"expected_version": edited["version"], "payment_method": "cod"},
+            headers=CSRF,
+        )
+    ).json()
+    assert confirmed["ok"] is True
+    assert confirmed["order"]["price_snapshot"]["subtotal_minor"] == 350000
+    assert confirmed["order"]["price_snapshot"]["payment_method"] == "cod"
+    assert [e["action"] for e in confirmed["order"]["audit_events"]][:2] == [
+        "confirmed",
+        "edited",
+    ]
+
+    # Tạo đơn thứ 2 dạng marketplace_link ⇒ /confirm bị chặn 422, /redirect ⇒ redirected_external
+    async with session_factory() as s:
+        conn_id = (
+            await s.execute(
+                text("SELECT id FROM channel_connections WHERE tenant_id = :t"),
+                {"t": ctx.tenant_id},
+            )
+        ).scalar_one()
+        item_id = (
+            await s.execute(
+                text("SELECT id FROM catalog_items WHERE tenant_id = :t"), {"t": ctx.tenant_id}
+            )
+        ).scalar_one()
+        flow = await current_flow(s, ctx.tenant_id)
+    conv2 = (
+        await inbound(session_factory, ctx, conn_id, "cho link shopee áo này", "v-mkt")
+    ).conversation_id
+    async with session_factory() as s, s.begin():
+        req2 = OrderRequest(
+            id=None,
+            items=[
+                {
+                    "catalog_item_id": str(item_id),
+                    "sku": "AK-02",
+                    "name": "Áo khoác gió",
+                    "unit_price_vnd": 350000,
+                    "quantity": 1,
+                    "url": "https://shopee.vn/ao-khoac-gio",
+                }
+            ],
+            customer={},
+            missing=[],
+            destination="marketplace_link",
+        )
+        rid2 = await save_request(
+            s, ctx.tenant_id, conv2, flow_release_id=flow.id, channel="webchat", req=req2
+        )
+
+    blocked = await client.post(f"/api/v1/order-requests/{rid2}/confirm", headers=CSRF)
+    assert blocked.status_code == 422
+    assert blocked.json()["error"]["code"] == "use_external_redirect"
+
+    redir = await client.post(f"/api/v1/order-requests/{rid2}/redirect", headers=CSRF)
+    assert redir.status_code == 200
+    assert redir.json()["order"]["status"] == "redirected_external"
+    assert redir.json()["order"]["external_url"] == "https://shopee.vn/ao-khoac-gio"

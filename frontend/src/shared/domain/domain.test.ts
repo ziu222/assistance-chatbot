@@ -67,11 +67,15 @@ describe("shared/domain/errors", () => {
     );
     expect(formatBusinessError(new ApiError(429, "rate_limited", 30))).toContain("30 giây");
     expect(formatBusinessError(new ApiError(403, "custom"))).toContain("không có quyền");
-    expect(
-      formatBusinessError(new ApiError(409, "agent_exists"), {
+    expect(formatBusinessError(new ApiError(409, "agent_exists"), {
         overrides: { agent_exists: "Custom override" },
-      }),
-    ).toBe("Custom override");
+      })).toBe("Custom override");
+    expect(formatBusinessError(new ApiError(422, "use_external_redirect"))).toContain(
+      "Chuyển hướng sàn",
+    );
+    expect(formatBusinessError(new ApiError(422, "catalog_item_stale_or_inactive"))).toContain(
+      "quá hạn",
+    );
     expect(formatBusinessError(new Error("network"))).toContain("Không kết nối được máy chủ");
   });
 });

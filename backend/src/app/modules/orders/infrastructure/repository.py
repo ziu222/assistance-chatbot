@@ -193,7 +193,8 @@ async def save_request(
                 text(
                     "UPDATE order_requests o SET status = :st, items = CAST(:items AS jsonb), "
                     "subtotal_vnd = :sub, customer_fields = CAST(:cf AS jsonb), unverified = :unv, "
-                    "missing_fields = :miss, destination = :dest, updated_at = now(), "
+                    "missing_fields = :miss, destination = :dest, version = o.version + 1, "
+                    "updated_at = now(), "
                     "ready_at = CASE WHEN :st = 'ready' THEN COALESCE(o.ready_at, now()) END "
                     "FROM order_requests old "
                     "WHERE old.id = o.id AND o.tenant_id = :t AND o.id = :id "
