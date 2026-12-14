@@ -9,6 +9,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 
 from app.modules.conversation_policy.domain.escalation import report
+from app.modules.conversation_policy.domain.hours import SCHEDULE_PRESETS
 from app.modules.conversation_policy.domain.policy import (
     PolicyConfig,
     PolicyState,
@@ -64,6 +65,13 @@ async def get_policy(request: Request, actor: CurrentStaff) -> dict:
         "auto_send": release.auto_send if release else False,
         "suggested": repo.config_json(suggested_config()),
     }
+
+
+@router.get("/policy/presets")
+async def get_policy_presets(actor: CurrentStaff) -> dict:
+    """Danh sách mẫu giờ làm việc sẵn có cho trình cấu hình nhanh (Phase B5)."""
+    _require(actor, "agent.read")
+    return {"items": list(SCHEDULE_PRESETS)}
 
 
 class PolicySettingsIn(BaseModel):

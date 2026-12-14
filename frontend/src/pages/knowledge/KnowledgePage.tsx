@@ -10,12 +10,19 @@ import {
   useImportCatalog,
   useKnowledgeReleases,
   useRestoreKnowledgeRelease,
+  useSaveMarketplaceSource,
   useSaveSheetsSource,
+  useSyncMarketplaceNow,
   useSyncSheetsNow,
   useUpdateEntry,
+  type CatalogSourceHealth,
   type DocEntry,
   type FaqEntry,
   type Kind,
+  type MarketplaceAuthMode,
+  type MarketplaceEnv,
+  type MarketplaceProvider,
+  type MarketplaceSourceSummary,
 } from "../../entities/knowledge/api";
 import { buildOnboardingFaqs, missingOnboardingTopics } from "../../entities/knowledge/onboarding";
 import { validateSheetsSource } from "../../entities/knowledge/sheets";
@@ -27,6 +34,7 @@ import {
 } from "../../entities/knowledge/topics";
 import { SuggestPanel } from "../../features/suggest-writing/SuggestPanel";
 import { ApiError } from "../../shared/api/client";
+import { formatBusinessError } from "../../shared/domain";
 import { useI18n } from "../../shared/i18n";
 import { StarterPacksCard } from "./StarterPacksCard";
 
@@ -422,6 +430,271 @@ function SheetsSyncCard({ canManage }: { canManage: boolean }) {
   );
 }
 
+const HEALTH_BADGES: Record<CatalogSourceHealth["status"], { label: string; cls: string }> = {
+  not_configured: { label: "Chưa kết nối", cls: "" },
+  healthy: { label: "Ổn định", cls: "approved" },
+  stale: { label: "Dữ liệu cũ", cls: "failed" },
+  auth_expired: { label: "Hết hạn token", cls: "failed" },
+  rate_limited: { label: "Giới hạn tần suất", cls: "failed" },
+  misconfigured: { label: "Thiếu cấu hình", cls: "failed" },
+};
+
+const SOURCE_LABELS: Record<string, string> = {
+  csv: "CSV nội bộ",
+  sheets: "Google Sheets",
+  shopee: "Shopee",
+  tiktok: "TikTok Shop",
+};
+
+function MarketplaceProviderPanel({
+  provider,
+  existing,
+  health,
+  credentialsConfigured,
+  canManage,
+}: {
+  provider: MarketplaceProvider;
+  existing: MarketplaceSourceSummary | null | undefined;
+  health: CatalogSourceHealth | undefined;
+  credentialsConfigured: boolean;
+  canManage: boolean;
+}) {
+  const save = useSaveMarketplaceSource();
+  const sync = useSyncMarketplaceNow();
+  const [env, setEnv] = useState<MarketplaceEnv>(existing?.env ?? "sandbox");
+  const [authMode, setAuthMode] = useState<MarketplaceAuthMode>(existing?.auth_mode ?? "in_house");
+  const [shopId, setShopId] = useState(existing?.shop_id ?? "");
+  const [shopCipher, setShopCipher] = useState(existing?.shop_cipher ?? "");
+  const [partnerId, setPartnerId] = useState("");
+  const [partnerKey, setPartnerKey] = useState("");
+  const [appKey, setAppKey] = useState("");
+  const [appSecret, setAppSecret] = useState("");
+  const [accessToken, setAccessToken] = useState("");
+  const [refreshToken, setRefreshToken] = useState("");
+
+  useEffect(() => {
+    if (existing) {
+      setEnv(existing.env);
+      setAuthMode(existing.auth_mode);
+      setShopId(existing.shop_id ?? "");
+      setShopCipher(existing.shop_cipher ?? "");
+    }
+  }, [existing]);
+
+  const badge = health ? HEALTH_BADGES[health.status] : HEALTH_BADGES.not_configured;
+  const title = provider === "shopee" ? "Shopee Open Platform" : "TikTok Shop Partner";
+
+  const onSave = (e: FormEvent) => {
+    e.preventDefault();
+    save.mutate({
+      provider,
+      env,
+      auth_mode: authMode,
+      shop_id: shopId.trim(),
+      shop_cipher: provider === "tiktok" ? shopCipher.trim() || null : null,
+      partner_id: provider === "shopee" ? partnerId.trim() || undefined : undefined,
+      partner_key: provider === "shopee" ? partnerKey.trim() || undefined : undefined,
+      app_key: provider === "tiktok" ? appKey.trim() || undefined : undefined,
+      app_secret: provider === "tiktok" ? appSecret.trim() || undefined : undefined,
+      access_token: accessToken.trim() || undefined,
+      refresh_token: refreshToken.trim() || undefined,
+    });
+  };
+
+  return (
+    <div className="stack">
+      <div className="row">
+        <strong>{title}</strong>
+        <span className={`badge ${badge.cls}`}>{badge.label}</span>
+        {existing?.has_credentials && <span className="badge approved">Đã lưu credentials</span>}
+        {existing && <span className="badge">{existing.env === "sandbox" ? "Sandbox" : "Live"}</span>}
+      </div>
+      {health?.reason && (
+        <p className={health.status === "healthy" ? "muted" : "error"} role="status">
+          {health.reason}
+        </p>
+      )}
+      {health?.last_synced_at && (
+        <small className="muted">Đồng bộ gần nhất: {new Date(health.last_synced_at).toLocaleString("vi-VN")}</small>
+      )}
+      {canManage && (
+        <form className="stack" onSubmit={onSave}>
+          <div className="row">
+            <label>
+              Môi trường
+              <select value={env} onChange={(e) => setEnv(e.target.value as MarketplaceEnv)}>
+                <option value="sandbox">Sandbox (test dev)</option>
+                <option value="live">Live (sản xuất)</option>
+              </select>
+            </label>
+            <label>
+              Chế độ xác thực
+              <select value={authMode} onChange={(e) => setAuthMode(e.target.value as MarketplaceAuthMode)}>
+                <option value="in_house">In-house App (Shop chính chủ)</option>
+                <option value="partner">Partner OAuth</option>
+                <option value="aggregator">Aggregator / Middleware</option>
+              </select>
+            </label>
+          </div>
+          <div className="row">
+            <label>
+              Shop ID
+              <input value={shopId} onChange={(e) => setShopId(e.target.value)} placeholder="vd: 123456" required />
+            </label>
+            {provider === "tiktok" && (
+              <label>
+                Shop Cipher (TikTok)
+                <input value={shopCipher} onChange={(e) => setShopCipher(e.target.value)} placeholder="TTP_..." />
+              </label>
+            )}
+          </div>
+          {provider === "shopee" ? (
+            <div className="row">
+              <label>
+                Partner ID
+                <input value={partnerId} onChange={(e) => setPartnerId(e.target.value)} placeholder="Giữ trống nếu không đổi" />
+              </label>
+              <label>
+                Partner Key (ẩn sau khi lưu)
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={partnerKey}
+                  onChange={(e) => setPartnerKey(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </label>
+            </div>
+          ) : (
+            <div className="row">
+              <label>
+                App Key
+                <input value={appKey} onChange={(e) => setAppKey(e.target.value)} placeholder="Giữ trống nếu không đổi" />
+              </label>
+              <label>
+                App Secret (ẩn sau khi lưu)
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={appSecret}
+                  onChange={(e) => setAppSecret(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </label>
+            </div>
+          )}
+          <div className="row">
+            <label>
+              Access Token (ghi-chỉ)
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={accessToken}
+                onChange={(e) => setAccessToken(e.target.value)}
+                placeholder="••••••••"
+              />
+            </label>
+            <label>
+              Refresh Token (ghi-chỉ)
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={refreshToken}
+                onChange={(e) => setRefreshToken(e.target.value)}
+                placeholder="••••••••"
+              />
+            </label>
+          </div>
+          {save.isError && (
+            <p className="error" role="alert">
+              {formatBusinessError(save.error)}
+            </p>
+          )}
+          {save.isSuccess && <p role="status">Đã lưu cấu hình {title}.</p>}
+          <div className="row">
+            <button type="submit" disabled={save.isPending || !credentialsConfigured}>
+              {save.isPending ? "Đang lưu…" : `Lưu cấu hình ${provider === "shopee" ? "Shopee" : "TikTok"}`}
+            </button>
+            {existing?.has_credentials && (
+              <button type="button" disabled={sync.isPending} onClick={() => sync.mutate(provider)}>
+                {sync.isPending ? "Đang đồng bộ…" : "Đồng bộ sàn ngay"}
+              </button>
+            )}
+          </div>
+          {sync.isError && (
+            <p className="error" role="alert">
+              {formatBusinessError(sync.error)}
+            </p>
+          )}
+          {sync.data && (
+            <p role="status">
+              Đồng bộ {provider} ({sync.data.status}): tạo mới {sync.data.created}, cập nhật {sync.data.updated}, tắt{" "}
+              {sync.data.deactivated}.
+            </p>
+          )}
+        </form>
+      )}
+    </div>
+  );
+}
+
+function MarketplaceSyncCard({ canManage }: { canManage: boolean }) {
+  const sources = useCatalogSources();
+  const [active, setActive] = useState<MarketplaceProvider>("shopee");
+  const healthList = sources.data?.health ?? [];
+  const healthBySource = new Map(healthList.map((h) => [h.source, h]));
+  const credentialsConfigured = sources.data?.credentials_configured ?? false;
+
+  return (
+    <section className="card stack" aria-labelledby="marketplace-sync">
+      <div className="row">
+        <h3 id="marketplace-sync">Đồng bộ sàn TMĐT (Shopee / TikTok Shop)</h3>
+        {healthList.map((h) => {
+          const b = HEALTH_BADGES[h.status];
+          return (
+            <span key={h.source} className={`badge ${b.cls}`}>
+              {SOURCE_LABELS[h.source] ?? h.source}: {b.label}
+            </span>
+          );
+        })}
+      </div>
+      <p className="muted">
+        Sản phẩm đồng bộ từ sàn chỉ cho phép xem &amp; lọc ở đây (Master Data Management). Khi sửa giá/tồn kho, hãy cập nhật tại Seller Center rồi bấm đồng bộ lại.
+      </p>
+      {sources.data && !credentialsConfigured && (
+        <p className="error" role="alert">
+          Máy chủ chưa cấu hình khóa mã hóa credentials (CATALOG_CREDENTIALS_KEY). Không thể lưu token mới cho tới khi admin cấu hình.
+        </p>
+      )}
+      <div className="row">
+        <button type="button" className={active === "shopee" ? "" : "link"} onClick={() => setActive("shopee")}>
+          Shopee
+        </button>
+        <button type="button" className={active === "tiktok" ? "" : "link"} onClick={() => setActive("tiktok")}>
+          TikTok Shop
+        </button>
+      </div>
+      {active === "shopee" ? (
+        <MarketplaceProviderPanel
+          provider="shopee"
+          existing={sources.data?.shopee}
+          health={healthBySource.get("shopee")}
+          credentialsConfigured={credentialsConfigured}
+          canManage={canManage}
+        />
+      ) : (
+        <MarketplaceProviderPanel
+          provider="tiktok"
+          existing={sources.data?.tiktok}
+          health={healthBySource.get("tiktok")}
+          credentialsConfigured={credentialsConfigured}
+          canManage={canManage}
+        />
+      )}
+    </section>
+  );
+}
+
 function CatalogTab({ canManage }: { canManage: boolean }) {
   const importer = useImportCatalog();
   const [q, setQ] = useState("");
@@ -466,6 +739,7 @@ function CatalogTab({ canManage }: { canManage: boolean }) {
         </section>
       )}
       <SheetsSyncCard canManage={canManage} />
+      <MarketplaceSyncCard canManage={canManage} />
       <section className="card" aria-labelledby="catalog-search">
         <h3 id="catalog-search">Thử tìm sản phẩm (như agent)</h3>
         <form
@@ -485,7 +759,11 @@ function CatalogTab({ canManage }: { canManage: boolean }) {
         <ul className="plain">
           {search.data?.items.map((p) => (
             <li key={p.id} className="product">
-              <strong>{p.name}</strong> <small className="muted">{p.sku}</small>
+              <div className="row">
+                <strong>{p.name}</strong> <small className="muted">{p.sku}</small>
+                {p.source && <span className="badge">{SOURCE_LABELS[p.source] ?? p.source}</span>}
+                {p.editable === false && <span className="badge">Quản lý tại nguồn</span>}
+              </div>
               <div>{VND.format(p.price_vnd)} đ</div>
               <small className="muted">
                 {p.variants.map((v) => `${[v.size, v.color].filter(Boolean).join("/") || "—"}: ${v.stock ?? 0}`).join(" · ")}

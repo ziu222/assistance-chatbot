@@ -20,6 +20,10 @@ const CODE_MESSAGES: Record<string, string> = {
   missing_external_url: "Chưa có link sản phẩm/sàn hợp lệ để chuyển hướng đơn.",
   invalid_external_url: "Link chuyển hướng không hợp lệ (cần bắt đầu bằng http:// hoặc https://).",
   redirect_not_applicable: "Quy trình đơn hiện tại không dùng luồng chuyển hướng link ngoài.",
+  source_managed_item: "Sản phẩm này được đồng bộ từ nguồn ngoài; vui lòng chỉnh sửa tại nguồn gốc.",
+  missing_credentials: "Vui lòng nhập đầy đủ credentials kết nối sàn.",
+  credentials_key_missing: "Máy chủ chưa cấu hình khóa mã hóa credentials.",
+  auth_expired: "OAuth token của nguồn đã hết hạn; vui lòng kết nối lại.",
   forbidden: "Bạn không có quyền thực hiện thao tác này.",
 };
 

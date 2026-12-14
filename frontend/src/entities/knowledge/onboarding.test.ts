@@ -8,8 +8,10 @@ describe("knowledge quick onboarding", () => {
       { topic: "shipping", label: "phí giao hàng", covered: false, sources: [] },
       { topic: "payment", label: "thanh toán và COD", covered: false, sources: [] },
       { topic: "returns", label: "đổi trả", covered: true, sources: [] },
+      { topic: "warranty", label: "bảo hành", covered: false, sources: [] },
+      { topic: "promo", label: "khuyến mãi", covered: true, sources: [] },
     ]);
-    expect(missing.map((m) => m.id)).toEqual(["shipping", "payment"]);
+    expect(missing.map((m) => m.id)).toEqual(["shipping", "payment", "warranty"]);
   });
 
   it("builds approved FAQ payloads only for non-empty answers", () => {

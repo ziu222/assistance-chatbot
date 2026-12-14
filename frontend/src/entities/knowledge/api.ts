@@ -18,11 +18,34 @@ export type Product = {
   description?: string | null;
   price_vnd: number;
   variants: { size?: string; color?: string; stock?: number }[];
+  source?: string;
+  editable?: boolean;
+  synced_at?: string | null;
 };
 export type Coverage = { topic: string; label: string; covered: boolean; sources: { type: Kind; id: string; title: string }[] };
 export type Gap = { topic: string; label: string; count: number };
 export type ImportResult = { items: number; created: number; updated: number };
 export type SheetsSourceConfig = { spreadsheet_id: string; range: string };
+export type MarketplaceProvider = "shopee" | "tiktok";
+export type MarketplaceEnv = "sandbox" | "live";
+export type MarketplaceAuthMode = "in_house" | "partner" | "aggregator";
+export type MarketplaceSourceSummary = {
+  source: MarketplaceProvider;
+  env: MarketplaceEnv;
+  auth_mode: MarketplaceAuthMode;
+  shop_id: string | null;
+  shop_cipher: string | null;
+  has_credentials: boolean;
+  health_error: string | null;
+  updated_at: string | null;
+};
+export type CatalogSourceHealth = {
+  source: string;
+  status: "not_configured" | "healthy" | "stale" | "auth_expired" | "rate_limited" | "misconfigured";
+  reason: string | null;
+  last_synced_at: string | null;
+  stale: boolean;
+};
 export type CatalogSyncRun = {
   id?: string;
   source: string;
@@ -36,8 +59,25 @@ export type CatalogSyncRun = {
 };
 export type CatalogSourcesResponse = {
   service_account_email: string | null;
+  credentials_configured?: boolean;
   sheets: SheetsSourceConfig | null;
+  shopee?: MarketplaceSourceSummary | null;
+  tiktok?: MarketplaceSourceSummary | null;
+  health?: CatalogSourceHealth[];
   runs: CatalogSyncRun[];
+};
+export type MarketplaceSourceInput = {
+  provider: MarketplaceProvider;
+  env: MarketplaceEnv;
+  auth_mode: MarketplaceAuthMode;
+  shop_id: string;
+  shop_cipher?: string | null;
+  partner_id?: string;
+  partner_key?: string;
+  app_key?: string;
+  app_secret?: string;
+  access_token?: string;
+  refresh_token?: string;
 };
 export type SheetsSyncResponse = {
   status: string;
@@ -136,6 +176,30 @@ export function useSyncSheetsNow() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => apiFetch<SheetsSyncResponse>("/api/v1/catalog/sources/sheets/sync", { method: "POST" }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["catalog", "sources"] });
+      void qc.invalidateQueries({ queryKey: ["catalog-search"] });
+    },
+  });
+}
+
+export function useSaveMarketplaceSource() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ provider, ...body }: MarketplaceSourceInput) =>
+      apiFetch<MarketplaceSourceSummary>(`/api/v1/catalog/sources/${provider}`, {
+        method: "PUT",
+        body,
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["catalog", "sources"] }),
+  });
+}
+
+export function useSyncMarketplaceNow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (provider: MarketplaceProvider) =>
+      apiFetch<SheetsSyncResponse>(`/api/v1/catalog/sources/${provider}/sync`, { method: "POST" }),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ["catalog", "sources"] });
       void qc.invalidateQueries({ queryKey: ["catalog-search"] });
