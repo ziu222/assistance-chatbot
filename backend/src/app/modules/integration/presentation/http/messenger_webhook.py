@@ -21,8 +21,11 @@ from app.modules.integration.domain.normalization import InvalidInboundMessage, 
 from app.modules.integration.infrastructure.messenger import connections
 from app.shared.application.errors import TransientDatabaseError
 from app.shared.infrastructure.metrics import INBOUND_MESSAGES
+from app.shared.infrastructure.rate_limit import hashed
 from app.shared.presentation.http_errors import ApiError
+from app.shared.presentation.rate_limit import enforce_rate_limit
 
+VERIFY_PER_IP = 30
 router = APIRouter()
 
 
@@ -34,6 +37,14 @@ async def verify_messenger_webhook(
     hub_challenge: Annotated[str | None, Query(alias="hub.challenge")] = None,
 ) -> PlainTextResponse:
     """Xác minh challenge từ Meta khi đăng ký webhook Messenger."""
+    ip = hashed(request.client.host if request.client else "unknown")
+    await enforce_rate_limit(
+        request,
+        f"msg_verify:ip:{ip}",
+        VERIFY_PER_IP,
+        scope="messenger_verify_ip",
+        fail_open=True,
+    )
     if hub_mode != "subscribe" or not hub_verify_token or hub_challenge is None:
         raise ApiError(403, "verification_failed", "Invalid webhook verification parameters")
 
