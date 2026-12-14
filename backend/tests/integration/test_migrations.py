@@ -79,6 +79,7 @@ CORE_TABLES = {
     "ai_reply_followups",
     "outbound_deliveries",
     "customer_links",
+    "order_audit_events",
 }
 
 
