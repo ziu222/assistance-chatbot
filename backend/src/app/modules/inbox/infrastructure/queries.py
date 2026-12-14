@@ -118,7 +118,7 @@ async def list_conversations(
         sql += (
             "AND EXISTS (SELECT 1 FROM order_requests o "
             "WHERE o.tenant_id = c.tenant_id AND o.conversation_id = c.id "
-            "AND o.status = 'pending') "
+            "AND o.status IN ('collecting', 'ready')) "
         )
     elif queue == "ai_handling":
         sql += "AND c.status = 'open' AND c.handling = 'bot' "
@@ -163,7 +163,7 @@ async def workbench_summary(s: AsyncSession, ctx: TenantContext) -> dict[str, in
                         SELECT 1 FROM order_requests o
                         WHERE o.tenant_id = c.tenant_id
                           AND o.conversation_id = c.id
-                          AND o.status = 'pending'
+                          AND o.status IN ('collecting', 'ready')
                       )
                   ) AS pending_orders,
                   count(*) FILTER (
@@ -239,7 +239,7 @@ async def get_conversation_diagnostics(
                   (SELECT count(*) FROM order_requests o
                     WHERE o.tenant_id = c.tenant_id
                       AND o.conversation_id = c.id
-                      AND o.status = 'pending') AS pending_order_count
+                      AND o.status IN ('collecting', 'ready')) AS pending_order_count
                 FROM conversations c
                 JOIN channel_connections ch
                   ON (ch.tenant_id, ch.id) = (c.tenant_id, c.channel_connection_id)

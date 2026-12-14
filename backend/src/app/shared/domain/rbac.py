@@ -85,11 +85,21 @@ ROLE_CAPABILITIES: Mapping[Role, frozenset[Capability]] = MappingProxyType(
 )
 
 
+_ROLE_ALIASES: Mapping[str, Role] = MappingProxyType(
+    {
+        "agent": Role.STAFF,
+    }
+)
+
+
 def parse_role(raw: str | Role) -> Role:
     if isinstance(raw, Role):
         return raw
+    normalized = raw.strip().lower()
+    if normalized in _ROLE_ALIASES:
+        return _ROLE_ALIASES[normalized]
     try:
-        return Role(raw.strip().lower())
+        return Role(normalized)
     except ValueError as exc:
         raise ValueError(f"Unknown RBAC role: {raw!r}") from exc
 

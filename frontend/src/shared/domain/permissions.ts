@@ -60,7 +60,8 @@ const ROLE_SETS: Record<Role, ReadonlySet<Capability>> = {
 
 export function canRole(role: string | undefined | null, capability: Capability): boolean {
   if (!role) return false;
-  const normalized = role.trim().toLowerCase() as Role;
+  const raw = role.trim().toLowerCase();
+  const normalized = (raw === "agent" ? "staff" : raw) as Role;
   const set = ROLE_SETS[normalized];
   return set ? set.has(capability) : false;
 }

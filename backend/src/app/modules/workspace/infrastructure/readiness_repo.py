@@ -55,7 +55,7 @@ async def load_workspace_snapshot(s: AsyncSession, tenant_id: UUID) -> Workspace
                   (SELECT count(*) FROM handoff_requests
                     WHERE tenant_id = :t AND status = 'open') AS waiting_handoffs,
                   (SELECT count(*) FROM order_requests
-                    WHERE tenant_id = :t AND status = 'pending') AS pending_orders
+                    WHERE tenant_id = :t AND status IN ('collecting', 'ready')) AS pending_orders
                 """
             ),
             {"t": tenant_id},

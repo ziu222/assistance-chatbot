@@ -63,6 +63,12 @@ class TestRbacMatrix:
         assert not has_capability("staff", Capability.CHANNEL_MANAGE)
         assert not has_capability("staff", Capability.CUSTOMER_ERASE_PII)
 
+        # DB `tenant_memberships.role` lưu 'agent' cho nhân viên không phải admin/owner.
+        assert has_capability("agent", Capability.CONVERSATION_REPLY)
+        assert has_capability("agent", Capability.ORDER_FULFILL)
+        assert not has_capability("agent", Capability.CHANNEL_MANAGE)
+        assert not has_capability("agent", Capability.CUSTOMER_ERASE_PII)
+
         assert has_capability("admin", Capability.CHANNEL_MANAGE)
         assert has_capability("admin", Capability.CUSTOMER_ERASE_PII)
         assert has_capability("admin", Capability.AUTOPILOT_EMERGENCY_PAUSE)
@@ -80,6 +86,9 @@ class TestActorContextAndHttpErrors:
     def test_actor_require_enforces_capability(self) -> None:
         staff = ActorContext.from_raw(tenant_id=uuid4(), user_id=uuid4(), role="staff")
         staff.require(Capability.CONVERSATION_REPLY)
+        agent = ActorContext.from_raw(tenant_id=uuid4(), user_id=uuid4(), role="agent")
+        assert agent.role == Role.STAFF
+        agent.require(Capability.CONVERSATION_REPLY)
         with pytest.raises(PermissionDeniedError) as exc_info:
             staff.require(Capability.CHANNEL_MANAGE)
         assert exc_info.value.status == 403

@@ -44,6 +44,10 @@ describe("shared/domain/permissions", () => {
     expect(canRole("staff", "channel:manage")).toBe(false);
     expect(canRole("staff", "customer:erase_pii")).toBe(false);
 
+    expect(canRole("agent", "conversation:reply")).toBe(true);
+    expect(canRole("agent", "order:fulfill")).toBe(true);
+    expect(canRole("agent", "channel:manage")).toBe(false);
+
     expect(canRole("admin", "channel:manage")).toBe(true);
     expect(canRole("admin", "customer:erase_pii")).toBe(true);
     expect(canRole("admin", "autopilot:promote")).toBe(false);

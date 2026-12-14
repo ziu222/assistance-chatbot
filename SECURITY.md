@@ -13,7 +13,7 @@ Security fixes are maintained on the `main` branch and the latest tagged release
 
 Atlas is a multi-tenant AI customer support platform. The following invariants are treated as security-critical:
 
-- **Tenant isolation:** Every database query is scoped by `tenant_id` and reinforced with PostgreSQL Row-Level Security (RLS). Cross-tenant reads or writes are high-severity vulnerabilities.
+- **Tenant isolation:** Every database query is scoped by `tenant_id` (enforced via `TenantContext` / `ActorContext`) and reinforced by composite foreign keys `(tenant_id, id)`. PostgreSQL Row-Level Security (RLS) is planned as an additional defense-in-depth layer per ADR-0014. Cross-tenant reads or writes are high-severity vulnerabilities.
 - **Channel credentials:** Messenger and Zalo OA secrets are encrypted at rest with Fernet (`CHANNEL_CREDENTIALS_KEY`) and never returned in API responses or logs.
 - **Webhook authenticity:** Inbound webhooks require verified cryptographic signatures (HMAC-SHA256 / MAC) before processing.
 - **Embeddable widget isolation:** Visitor tokens never cross `postMessage`. Embed framing is enforced via dynamic CSP `frame-ancestors` (fail-closed when empty; single-level `https://*.domain.tld` requires explicit opt-in). Standalone chat pages (`/c/{public_key}`) enforce `frame-ancestors 'none'` and `X-Frame-Options: DENY`.
