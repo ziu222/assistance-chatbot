@@ -116,3 +116,33 @@ def format_next_open(hours: BusinessHours, at: datetime | None, now: datetime) -
     if local.date() == today + timedelta(days=1):
         return f"{clock} ngày mai"
     return f"{clock} {_VI_DAYS[local.weekday()]} ({local:%d/%m})"
+
+
+SCHEDULE_PRESETS: tuple[dict[str, object], ...] = (
+    {
+        "id": "office",
+        "label": "Giờ hành chính (T2–T6 · 08:00–17:30)",
+        "weekly": {
+            "mon": [["08:00", "17:30"]],
+            "tue": [["08:00", "17:30"]],
+            "wed": [["08:00", "17:30"]],
+            "thu": [["08:00", "17:30"]],
+            "fri": [["08:00", "17:30"]],
+        },
+    },
+    {
+        "id": "retail_week",
+        "label": "Bán lẻ cả tuần (T2–CN · 08:00–22:00)",
+        "weekly": {day: [["08:00", "22:00"]] for day in DAYS},
+    },
+    {
+        "id": "lunch_break",
+        "label": "Bán lẻ nghỉ trưa (T2–CN · 08:00–12:00, 13:30–21:00)",
+        "weekly": {day: [["08:00", "12:00"], ["13:30", "21:00"]] for day in DAYS},
+    },
+    {
+        "id": "evening_live",
+        "label": "Bán tối / Livestream (T2–CN · 10:00–23:30)",
+        "weekly": {day: [["10:00", "23:30"]] for day in DAYS},
+    },
+)

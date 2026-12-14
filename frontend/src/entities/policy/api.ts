@@ -47,6 +47,18 @@ export const usePolicy = () =>
 export const useReleases = () =>
   useQuery({ queryKey: keys.releases, queryFn: () => apiFetch<{ items: Release[] }>("/api/v1/policy/releases") });
 
+export type SchedulePreset = {
+  id: string;
+  label: string;
+  weekly: Partial<Record<Day, Span[]>>;
+};
+
+export const useSchedulePresets = () =>
+  useQuery({
+    queryKey: ["policy-presets"] as const,
+    queryFn: () => apiFetch<{ items: SchedulePreset[] }>("/api/v1/policy/presets"),
+  });
+
 function useInvalidate() {
   const qc = useQueryClient();
   return () => {

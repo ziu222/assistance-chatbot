@@ -6,6 +6,7 @@ import {
   useSavePolicy,
   useAutoSend,
   useEscalationReport,
+  useSchedulePresets,
   useSimulation,
   type BusinessHours,
   type Day,
@@ -337,12 +338,33 @@ function Editor({ initial, canManage, currentNumber }: { initial: PolicyConfig; 
   const [draft, setDraft] = useState(initial);
   const [topicsText, setTopicsText] = useState((initial.handoff_topics ?? []).join("\n"));
   const save = useSavePolicy();
+  const presets = useSchedulePresets();
   const set = <K extends keyof PolicyConfig>(k: K, v: PolicyConfig[K]) => setDraft((d) => ({ ...d, [k]: v }));
+
+  const applyPreset = (weekly: Partial<Record<Day, Span[]>>) => {
+    const base = draft.hours ?? EMPTY_HOURS;
+    const nextWeekly: BusinessHours["weekly"] = {};
+    for (const { id } of DAYS) {
+      const spans = weekly[id];
+      if (spans?.length) nextWeekly[id] = normalizeSpans(spans);
+    }
+    set("hours", { ...base, weekly: nextWeekly, closed_days: [] });
+  };
 
   return (
     <div className="stack">
       <section className="card stack" aria-labelledby="hours">
         <h2 id="hours">Giờ làm việc</h2>
+        {canManage && presets.data && presets.data.items.length > 0 && (
+          <div className="row">
+            <span className="muted">Mẫu nhanh:</span>
+            {presets.data.items.map((p) => (
+              <button key={p.id} type="button" className="link" onClick={() => applyPreset(p.weekly)}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+        )}
         <label className="row">
           <input type="checkbox" checked={draft.hours === null} onChange={(e) => set("hours", e.target.checked ? null : EMPTY_HOURS)} />
           Không có giờ cố định (luôn coi là đang mở)

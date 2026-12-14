@@ -11,7 +11,18 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.identity.domain.authorization import StaffActor, authorize
 from app.modules.identity.presentation.http.auth import Csrf, CurrentStaff
+from app.modules.knowledge.application.mdm import (
+    ConfigureMarketplaceSourceCommand,
+    ConfigureMarketplaceSourceHandler,
+    GetCatalogSourcesHandler,
+    TriggerMarketplaceSyncCommand,
+    TriggerMarketplaceSyncHandler,
+    UpdateCatalogItemCommand,
+    UpdateCatalogItemHandler,
+)
 from app.modules.knowledge.domain.catalog_csv import CatalogCsvError, parse_catalog_csv
+from app.modules.knowledge.domain.marketplace import AuthMode, MarketplaceEnv, MarketplaceProvider
+from app.modules.knowledge.domain.mdm import MANAGED_SOURCES
 from app.modules.knowledge.domain.packs import (
     StarterPack,
     UnfilledPlaceholdersError,
@@ -30,8 +41,6 @@ from app.modules.knowledge.infrastructure.catalog import (
     search_catalog,
 )
 from app.modules.knowledge.infrastructure.catalog_sync import (
-    get_source_config,
-    recent_runs,
     save_source_config,
     sync_sheets,
 )
@@ -40,6 +49,7 @@ from app.modules.knowledge.infrastructure.sheets import (
     SPREADSHEET_ID,
     service_account_email,
 )
+from app.shared.application.bll import ActorContext
 from app.shared.presentation.http_errors import ApiError
 
 MAX_CSV_BYTES = 2 * 1024 * 1024
@@ -376,24 +386,55 @@ class SheetsSourceIn(BaseModel):
     range: str = Field(default="A:G", pattern=CELL_RANGE.pattern)
 
 
+class MarketplaceSourceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    env: MarketplaceEnv = "sandbox"
+    auth_mode: AuthMode = "in_house"
+    shop_id: str = Field(min_length=1, max_length=128)
+    shop_cipher: str | None = Field(default=None, max_length=256)
+    partner_id: str | None = Field(default=None, max_length=128)
+    partner_key: str | None = Field(default=None, max_length=512)
+    app_key: str | None = Field(default=None, max_length=128)
+    app_secret: str | None = Field(default=None, max_length=512)
+    access_token: str | None = Field(default=None, max_length=2048)
+    refresh_token: str | None = Field(default=None, max_length=2048)
+
+
+class CatalogItemPatchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    price_vnd: int | None = Field(default=None, ge=0)
+
+
+def _actor_context(request: Request, actor: StaffActor) -> ActorContext:
+    return ActorContext.from_raw(
+        tenant_id=actor.tenant_id,
+        user_id=actor.user_id,
+        role=actor.role,
+        trace_id=getattr(request.state, "trace_id", None),
+    )
+
+
 def _run_json(run: dict) -> dict:
     return run | {k: run[k].isoformat() for k in ("started_at", "finished_at")}
 
 
 @router.get("/catalog/sources")
 async def list_sources(request: Request, actor: CurrentStaff) -> dict:
-    """Cấu hình Sheets + các lần sync gần nhất ("đồng bộ lần cuối lúc…")."""
-    tenant_id = _require(actor, "knowledge.read")
+    """Cấu hình Sheets + Shopee/TikTok, trạng thái sức khỏe & lịch sử sync gần nhất."""
+    ctx = _actor_context(request, actor)
+    settings = request.app.state.settings
     async with request.app.state.session_factory() as s:
-        sheets = await get_source_config(s, tenant_id, "sheets")
-        runs = await recent_runs(s, tenant_id)
+        res = await GetCatalogSourcesHandler(s, settings.channel_credentials_key).handle(ctx)
     return {
         # Chủ shop chia sẻ sheet (quyền xem) cho email này.
-        "service_account_email": service_account_email(
-            request.app.state.settings.google_service_account_json
-        ),
-        "sheets": sheets,
-        "runs": [_run_json(r) for r in runs],
+        "service_account_email": service_account_email(settings.google_service_account_json),
+        "credentials_configured": bool((settings.channel_credentials_key or "").strip()),
+        "sheets": res["sheets"],
+        "shopee": res["shopee"],
+        "tiktok": res["tiktok"],
+        "health": res["health"],
+        "runs": [_run_json(r) for r in res["runs"]],
     }
 
 
@@ -405,6 +446,38 @@ async def put_sheets_source(body: SheetsSourceIn, request: Request, actor: Curre
     return body.model_dump()
 
 
+@router.put("/catalog/sources/{provider}", dependencies=[Csrf])
+async def put_marketplace_source(
+    provider: MarketplaceProvider,
+    body: MarketplaceSourceIn,
+    request: Request,
+    actor: CurrentStaff,
+) -> dict:
+    """Lưu cấu hình & mã hóa Fernet credentials cho Shopee / TikTok (Sandbox hoặc Live)."""
+    ctx = _actor_context(request, actor)
+    creds = {
+        "partner_id": body.partner_id,
+        "partner_key": body.partner_key,
+        "app_key": body.app_key,
+        "app_secret": body.app_secret,
+        "access_token": body.access_token,
+        "refresh_token": body.refresh_token,
+    }
+    async with request.app.state.session_factory() as s, s.begin():
+        return await ConfigureMarketplaceSourceHandler(s).execute(
+            ctx,
+            ConfigureMarketplaceSourceCommand(
+                provider=provider,
+                env=body.env,
+                auth_mode=body.auth_mode,
+                shop_id=body.shop_id,
+                shop_cipher=body.shop_cipher,
+                credentials=creds,
+                credentials_key=request.app.state.settings.channel_credentials_key,
+            ),
+        )
+
+
 @router.post("/catalog/sources/sheets/sync", dependencies=[Csrf])
 async def sync_sheets_now(request: Request, actor: CurrentStaff) -> dict:
     tenant_id = _require(actor, "knowledge.manage")
@@ -414,6 +487,30 @@ async def sync_sheets_now(request: Request, actor: CurrentStaff) -> dict:
             tenant_id,
             request.app.state.settings.google_service_account_json,
             http,
+        )
+    return {
+        "status": status,
+        "created": result.created,
+        "updated": result.updated,
+        "deactivated": result.deactivated,
+        "errors": result.errors[:20],
+    }
+
+
+@router.post("/catalog/sources/{provider}/sync", dependencies=[Csrf])
+async def sync_marketplace_now(
+    provider: MarketplaceProvider, request: Request, actor: CurrentStaff
+) -> dict:
+    ctx = _actor_context(request, actor)
+    async with httpx.AsyncClient() as http:
+        status, result = await TriggerMarketplaceSyncHandler(
+            request.app.state.session_factory, http
+        ).execute(
+            ctx,
+            TriggerMarketplaceSyncCommand(
+                provider=provider,
+                credentials_key=request.app.state.settings.channel_credentials_key,
+            ),
         )
     return {
         "status": status,
@@ -443,6 +540,9 @@ async def search(
                 "name": i.name,
                 "price_vnd": i.price_vnd,
                 "variants": i.variants,
+                "source": i.source,
+                "editable": i.source not in MANAGED_SOURCES,
+                "synced_at": i.synced_at.isoformat() if i.synced_at else None,
             }
             for i in items
         ]
@@ -464,4 +564,24 @@ async def get_item(item_id: UUID, request: Request, actor: CurrentStaff) -> dict
         "description": item.description,
         "price_vnd": item.price_vnd,
         "variants": item.variants,
+        "source": item.source,
+        "editable": item.source not in MANAGED_SOURCES,
+        "synced_at": item.synced_at.isoformat() if item.synced_at else None,
     }
+
+
+@router.patch("/catalog/items/{item_id}", dependencies=[Csrf])
+async def patch_item(
+    item_id: UUID, body: CatalogItemPatchIn, request: Request, actor: CurrentStaff
+) -> dict:
+    """Sửa sản phẩm thủ công; chặn bởi `SourceOwnershipRule` nếu thuộc nguồn ngoài."""
+    ctx = _actor_context(request, actor)
+    async with request.app.state.session_factory() as s, s.begin():
+        return await UpdateCatalogItemHandler(s).execute(
+            ctx,
+            UpdateCatalogItemCommand(
+                item_id=item_id,
+                name=body.name,
+                price_vnd=body.price_vnd,
+            ),
+        )
